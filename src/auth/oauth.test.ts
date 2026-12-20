@@ -265,7 +265,8 @@ describe("POST /authorize", () => {
     const res = await submitForm({ tx: p.tx, cookie: p.cookie, key, ig: "cafe.daily" });
     expect(res.status).toBe(400);
     const html = await res.text();
-    expect(html).toContain("Monid didn&#39;t accept this key: Unknown key");
+    expect(html).toContain("Unknown key");
+    expect(html).not.toContain("Monid didn&#39;t accept this key");
     expect(html).not.toContain(key);
     const rows = await db()
       .select()
