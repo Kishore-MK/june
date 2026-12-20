@@ -17,11 +17,11 @@ package into a Docker volume (`june-playwright`) on the first run, so it adds no
 
 Options:
 
-| Command | What it does |
-|---|---|
-| `OUT=/some/dir tests/visual/run.sh` | Writes the screenshots somewhere else |
-| `ONLY=dark-390 tests/visual/run.sh` | Saves only the shots whose name contains `dark-390` (all checks still run) |
-| `tests/visual/run.sh serve` | Builds, then serves the harness on <http://localhost:8080> for clicking around by hand |
+| Command                             | What it does                                                                           |
+| ----------------------------------- | -------------------------------------------------------------------------------------- |
+| `OUT=/some/dir tests/visual/run.sh` | Writes the screenshots somewhere else                                                  |
+| `ONLY=dark-390 tests/visual/run.sh` | Saves only the shots whose name contains `dark-390` (all checks still run)             |
+| `tests/visual/run.sh serve`         | Builds, then serves the harness on <http://localhost:8080> for clicking around by hand |
 
 The command exits non-zero when a check fails, and prints each failed check.
 

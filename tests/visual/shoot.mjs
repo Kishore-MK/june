@@ -155,7 +155,7 @@ async function interactions(theme, w) {
 
   // Instagram tab on idea 1.
   await idea(inner, 0)
-    .getByRole("tab", { name: /Instagram/ })
+    .getByRole("tab", { name: /IG caption|Instagram/ })
     .click();
   await settle(page, 300);
   await shot(card, "2-ig-tab");
@@ -279,7 +279,9 @@ async function copyFallback(theme, w) {
     Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
     document.execCommand = () => false;
   });
-  await idea(card.inner, 1).getByRole("button", { name: /Copy for IG/ }).click();
+  await idea(card.inner, 1)
+    .getByRole("button", { name: /Copy for IG/ })
+    .click();
   await settle(card.page, 400);
   const box = card.inner.locator(".jn-copybox__area");
   check(`${card.tag}: blocked clipboard shows the select-all box`, (await box.count()) === 1);
