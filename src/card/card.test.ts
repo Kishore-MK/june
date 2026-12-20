@@ -113,7 +113,7 @@ describe("draftsToOpenUI", () => {
       drafts: drafts(1).map((d) => ({ ...d, status: "killed" as const })),
     });
     expect(validateOpenUI(code)).toEqual({ ok: true });
-    expect(code).toContain('CardHeader("All caught up"');
+    expect(code).toContain('CardHeader("Hey there 👋", "All caught up for today")');
   });
 
   it("says June is still writing in the streaming preview", () => {
@@ -122,13 +122,13 @@ describe("draftsToOpenUI", () => {
     expect(validateOpenUI(code)).toEqual({ ok: true });
   });
 
-  it("writes a friendly header from the creator's handles", () => {
+  it("greets the creator by handle and says how many posts are ready", () => {
     expect(draftsToOpenUI({ drafts: drafts(3), creator })).toContain(
-      'CardHeader("3 ideas for today", "For @kishore_mk · @kishore.mk")',
+      'CardHeader("Hey @kishore_mk 👋", "3 posts ready for today")',
     );
     expect(
-      draftsToOpenUI({ drafts: drafts(1), creator: { x: "june", instagram: null } }),
-    ).toContain('CardHeader("1 idea for today", "For @june on X")');
+      draftsToOpenUI({ drafts: drafts(1), creator: { x: null, instagram: "june.ig" } }),
+    ).toContain('CardHeader("Hey @june.ig 👋", "1 post ready for today")');
   });
 });
 

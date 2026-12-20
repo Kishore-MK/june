@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { CardMeta } from "@/core/contracts";
 import {
+  allowedLink,
   createActionHandler,
   type HostBridge,
   modelContextSummary,
@@ -77,11 +78,15 @@ describe("card actions", () => {
     expect(t.openWindow).toHaveBeenCalledWith("https://x.com/intent/tweet?text=x");
   });
 
-  it("Copy for IG copies, then marks copied_ig", async () => {
+  it("Copy & open Instagram copies first, then opens Instagram and marks copied_ig", async () => {
     const t = setup();
     await t.event("CopyForIG", { draftId: ID2, caption: "My 3 beans" });
     expect(t.copyText).toHaveBeenCalledWith("My 3 beans");
     expect(t.store.get().ideas[ID2]).toEqual({ copied: "ok" });
+    expect(t.host.openLink).toHaveBeenCalledWith({ url: "https://www.instagram.com/" });
+    expect(t.copyText.mock.invocationCallOrder[0]).toBeLessThan(
+      t.host.openLink.mock.invocationCallOrder[0] ?? 0,
+    );
     expect(t.host.callServerTool).toHaveBeenCalledWith({
       name: "june_mark",
       arguments: { draftId: ID2, action: "copied_ig" },
@@ -92,6 +97,7 @@ describe("card actions", () => {
     const t = setup({ copy: false });
     await t.event("CopyForIG", { draftId: ID2, caption: "My 3 beans" });
     expect(t.store.get().ideas[ID2]).toEqual({ copied: "manual" });
+    expect(t.host.openLink).not.toHaveBeenCalled();
   });
 
   it("Spicier sends one short user message naming the idea number", async () => {
@@ -172,7 +178,7 @@ describe("card actions", () => {
     expect(failing.host.updateModelContext).not.toHaveBeenCalled();
   });
 
-  it("forwards @ToAssistant and @OpenUrl from custom layouts", async () => {
+  it("forwards @ToAssistant, and opens @OpenUrl only inside the allowlist", async () => {
     const t = setup();
     await t.handle({
       type: "continue_conversation",
@@ -194,7 +200,13 @@ describe("card actions", () => {
       params: { url: "https://june.kishrex.com" },
       humanFriendlyMessage: "",
     });
-    expect(t.host.openLink).toHaveBeenCalledWith({ url: "https://june.kishrex.com" });
+    expect(t.host.openLink).not.toHaveBeenCalled();
+    await t.handle({
+      type: "open_url",
+      params: { url: "https://www.instagram.com/" },
+      humanFriendlyMessage: "",
+    });
+    expect(t.host.openLink).toHaveBeenCalledWith({ url: "https://www.instagram.com/" });
   });
 });
 
@@ -207,8 +219,17 @@ describe("helpers", () => {
     expect(snippet("a\u200B\n\n  b", 10)).toBe("a b");
     expect(snippet("x".repeat(50), 10)).toHaveLength(10);
     expect(tweakMessage(null, "shorter", "")).toBe(
-      "Make this idea shorter. Keep my voice and rules, then show it with june_show.",
+      "Make this idea shorter. Keep my voice and rules, then show only the rewritten idea with june_show (one draft).",
     );
+  });
+
+  it("opens only the X intent and Instagram", () => {
+    expect(allowedLink(xIntentUrl("hi there"))).toBe("https://x.com/intent/tweet?text=hi%20there");
+    expect(allowedLink("https://www.instagram.com/")).toBe("https://www.instagram.com/");
+    expect(allowedLink("https://x.com/intent/tweet?text=a&url=https://evil.example")).toBeNull();
+    expect(allowedLink("https://x.com.evil.example/intent/tweet?text=a")).toBeNull();
+    expect(allowedLink("https://www.instagram.com/evil")).toBeNull();
+    expect(allowedLink("javascript:alert(1)")).toBeNull();
   });
 
   it("summarizes the whole card for updateModelContext", () => {

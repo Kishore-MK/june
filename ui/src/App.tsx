@@ -31,6 +31,8 @@ export interface JuneCardProps {
   onAction: (event: ActionEvent) => void | Promise<void>;
 }
 
+const NO_CREATOR = { x: null, instagram: null };
+
 function useViewState(store: Store): ViewState {
   return useSyncExternalStore(store.subscribe, store.get, store.get);
 }
@@ -50,14 +52,22 @@ export function JuneCard({ app, store, onAction }: JuneCardProps) {
   const [failedCode, setFailedCode] = useState<string | null>(null);
   const reported = useRef("");
 
+  const drafts = meta?.drafts ?? [];
+  const allCleared =
+    phase === "ready" &&
+    drafts.length > 0 &&
+    drafts.every((d) => ideas[d.id]?.killed || d.status === "killed");
+
   const view = useMemo<CardView>(
     () => ({
       ideaNumber: (id) => resolveDraft(meta, id)?.number ?? null,
       idea: (id) => ideas[resolveDraft(meta, id)?.draft?.id ?? id] ?? {},
       rule: (key) => rules[key] ?? "idle",
       preview: phase === "preview",
+      creator: meta?.creator ?? NO_CREATOR,
+      cleared: allCleared,
     }),
-    [meta, ideas, rules, phase],
+    [meta, ideas, rules, phase, allCleared],
   );
 
   const toolProvider = useMemo<McpClientLike>(
@@ -113,12 +123,6 @@ export function JuneCard({ app, store, onAction }: JuneCardProps) {
     [store, reportToModel],
   );
 
-  const drafts = meta?.drafts ?? [];
-  const allCleared =
-    phase === "ready" &&
-    drafts.length > 0 &&
-    drafts.every((d) => ideas[d.id]?.killed || d.status === "killed");
-
   const insets = host.safeAreaInsets;
   const style: CSSProperties | undefined = insets
     ? {
@@ -162,7 +166,7 @@ export function JuneCard({ app, store, onAction }: JuneCardProps) {
         <Skeleton />
       ) : null}
 
-      {allCleared ? <AllClear onAsk={() => ask("Give me 3 fresh post ideas with June.")} /> : null}
+      {allCleared ? <AllClear onAsk={() => ask("Give me 3 new post ideas with June.")} /> : null}
 
       {phase === "error" ? (
         <ErrorPanel
@@ -171,34 +175,30 @@ export function JuneCard({ app, store, onAction }: JuneCardProps) {
         />
       ) : null}
       {phase === "cancelled" && !code ? (
-        <p className="jn-note">This card was cancelled. Ask June again when you're ready.</p>
+        <p className="jn-status">This card was cancelled. Ask June again when you're ready.</p>
       ) : null}
 
-      {showCard ? (
-        <footer className="jn-footer">
-          <span className="jn-brand">
-            <span className="jn-brand__dot" aria-hidden />
-            June · learns what works for you
-          </span>
-          {canFull && displayMode !== "fullscreen" ? (
-            <button
-              type="button"
-              className="jn-footer__btn"
-              onClick={() => void app.requestDisplayMode({ mode: "fullscreen" }).catch(() => {})}
-            >
-              <Expand width={15} height={15} /> Open full
-            </button>
-          ) : null}
-          {displayMode === "fullscreen" ? (
-            <button
-              type="button"
-              className="jn-footer__btn"
-              onClick={() => void app.requestDisplayMode({ mode: "inline" }).catch(() => {})}
-            >
-              <Collapse width={15} height={15} /> Back to chat
-            </button>
-          ) : null}
-        </footer>
+      {showCard && canFull && displayMode !== "fullscreen" ? (
+        <button
+          type="button"
+          className="jn-corner"
+          aria-label="Open full screen"
+          title="Open full screen"
+          onClick={() => void app.requestDisplayMode({ mode: "fullscreen" }).catch(() => {})}
+        >
+          <Expand width={16} height={16} />
+        </button>
+      ) : null}
+      {showCard && displayMode === "fullscreen" ? (
+        <button
+          type="button"
+          className="jn-corner"
+          aria-label="Back to chat"
+          title="Back to chat"
+          onClick={() => void app.requestDisplayMode({ mode: "inline" }).catch(() => {})}
+        >
+          <Collapse width={16} height={16} />
+        </button>
       ) : null}
     </main>
   );
@@ -206,48 +206,46 @@ export function JuneCard({ app, store, onAction }: JuneCardProps) {
 
 export function Skeleton() {
   return (
-    <div className="jn-stack jn-gap-m" aria-busy="true">
-      <div className="jn-header">
-        <span className="jn-mark jn-mark--pulse" aria-hidden>
-          <Sparkle width={16} height={16} />
+    <div className="jn-loading" aria-busy="true">
+      <header className="jn-hello">
+        <span className="jn-sun is-pulsing" aria-hidden>
+          <Sparkle width={18} height={18} />
         </span>
-        <div className="jn-header__text">
-          <p className="jn-title" role="status">
-            {PREVIEW_TITLE}
+        <div className="jn-hello__text">
+          <h2 className="jn-hello__title">{PREVIEW_TITLE}</h2>
+          <p className="jn-hello__sub" role="status">
+            {PREVIEW_SUBTITLE}
+            <span className="jn-bounce" aria-hidden>
+              <span />
+              <span />
+              <span />
+            </span>
           </p>
-          <p className="jn-subtitle">{PREVIEW_SUBTITLE}</p>
         </div>
+      </header>
+      <div className="jn-skel-row" aria-hidden>
+        {[0, 1].map((i) => (
+          <div key={i} className="jn-skel-card">
+            <span className="jn-skel" style={{ width: 150, height: 30 }} />
+            <span className="jn-skel" style={{ width: 120, height: 16 }} />
+            <span className="jn-skel" style={{ width: "100%" }} />
+            <span className="jn-skel" style={{ width: "88%" }} />
+            <span className="jn-skel" style={{ width: "62%" }} />
+            <span className="jn-skel" style={{ height: 50, marginTop: 8 }} />
+          </div>
+        ))}
       </div>
-      {[0, 1].map((i) => (
-        <div key={i} className="jn-idea jn-idea--skel" aria-hidden>
-          <div className="jn-idea__top">
-            <span className="jn-skel" style={{ width: 110, height: 28, borderRadius: 999 }} />
-            <span className="jn-spacer" />
-            <span className="jn-skel" style={{ width: 64, height: 28, borderRadius: 999 }} />
-          </div>
-          <span className="jn-skel" style={{ width: "100%", height: 14 }} />
-          <span className="jn-skel" style={{ width: "86%", height: 14 }} />
-          <span className="jn-skel" style={{ width: "60%", height: 14 }} />
-          <div className="jn-actions">
-            <span className="jn-skel" style={{ height: 46, borderRadius: 12 }} />
-            <span className="jn-skel" style={{ height: 46, borderRadius: 12 }} />
-          </div>
-        </div>
-      ))}
     </div>
   );
 }
 
 function AllClear({ onAsk }: { onAsk: () => void }) {
   return (
-    <section className="jn-clear">
-      <span className="jn-mark" aria-hidden>
-        <Sparkle width={16} height={16} />
-      </span>
-      <p className="jn-clear__title">All cleared</p>
+    <section className="jn-clear" aria-live="polite">
+      <p className="jn-clear__title">All clear ✨</p>
       <p className="jn-clear__text">June noted what you passed on.</p>
       <button type="button" className="jn-btn jn-btn--primary" onClick={onAsk}>
-        Get 3 fresh ideas
+        Get 3 new ideas
       </button>
     </section>
   );
@@ -256,10 +254,10 @@ function AllClear({ onAsk }: { onAsk: () => void }) {
 function ErrorPanel({ message, onRetry }: { message: string | null; onRetry: () => void }) {
   return (
     <section className="jn-error" role="alert">
-      <p className="jn-error__title">June couldn't show these ideas</p>
+      <p className="jn-error__title">😕 Something went wrong</p>
       <p className="jn-error__text">Claude can fix this. Tap Try again, or just ask.</p>
       {message ? <p className="jn-error__detail">{message}</p> : null}
-      <button type="button" className="jn-btn jn-btn--secondary jn-error__retry" onClick={onRetry}>
+      <button type="button" className="jn-btn jn-btn--primary" onClick={onRetry}>
         Try again
       </button>
     </section>

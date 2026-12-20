@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { draftsToOpenUI } from "@/card/openui-lang";
 import { type CardView, CardViewContext, idleCardView } from "./card-context";
-import { actionPlan, isEvergreen, juneLibrary, scoreTone } from "./library";
+import { actionPlan, groupPostCards, isEvergreen, juneLibrary, scoreTone, vibe } from "./library";
 
 const ID = "0b6f0d1e-3b8a-4c43-9d5e-6a1f7c2b9e01";
 const code = draftsToOpenUI({
@@ -51,46 +51,72 @@ describe("June component library", () => {
     expect(juneLibrary.root).toBe("Stack");
   });
 
-  it("renders the default card: header, rule, idea text (escaped) and both primary actions", () => {
-    const html = render();
-    expect(html).toContain("1 idea for today");
-    expect(html).toContain("For @june on X");
-    expect(html).toContain("June noticed");
+  it("renders the default card: greeting, rule, the idea as a post (escaped) and its actions", () => {
+    const html = render({ ...idleCardView, creator: { x: "june", instagram: null } });
+    expect(html).toContain("Hey @june 👋");
+    expect(html).toContain('1 post <em class="jn-serif">ready</em> for today');
+    expect(html).toContain("💡 June noticed");
     expect(html).toContain("End X posts with a question");
     expect(html).toContain("Hot take: &lt;b&gt;latte&lt;/b&gt; art is overrated");
+    expect(html).toContain("@june");
+    expect(html).toContain("· now");
     expect(html).toContain("#homecafe");
-    expect(html).toContain('aria-label="Score 8 out of 10"');
-    expect(html).toContain("Post on X");
-    expect(html).toContain("Copy for IG");
-    expect(html).toMatch(/Spicier[\s\S]*Shorter[\s\S]*Kill/);
-    // The platform toggle names what it shows, and the score reads as a score.
-    expect(html).toMatch(/role="tab"[^>]*>X post</);
-    expect(html).toMatch(/role="tab"[^>]*>IG caption</);
-    expect(html).toContain('class="jn-score__of">/10<');
+    expect(html).toContain("🔥 Hot pick");
+    expect(html).toContain('aria-label="Hot pick: score 8 out of 10"');
+    expect(html).toMatch(/Post on <svg/);
+    expect(html).toMatch(/🌶️ Spicier[\s\S]*✂️ Shorter[\s\S]*👋 Skip/);
+    expect(html).toMatch(/role="tab"[^>]*>.*X<\/button>/);
+    expect(html).toMatch(/role="tab"[^>]*>.*Instagram<\/button>/);
+    // The idea sits in a deck (one card: no dots or arrows).
+    expect(html).toContain('aria-roledescription="carousel"');
+    expect(html).not.toContain("jn-deck__nav");
+    // No footer line any more.
+    expect(html).not.toContain("learns what works for you");
   });
 
-  it("confirms a Spicier or Shorter tap was sent to Claude", () => {
+  it("shows several ideas one at a time, with dots and a count", () => {
+    const three = draftsToOpenUI({
+      drafts: [1, 2, 3].map((n) => ({
+        id: `${n}`,
+        xText: `Idea ${n}`,
+        igCaption: `Caption ${n}`,
+        trend: "evergreen",
+        why: "",
+        score: n * 3,
+      })),
+    });
+    const html = render(idleCardView, three);
+    expect(html.match(/aria-roledescription="slide"/g)).toHaveLength(3);
+    expect(html).toContain("1 of 3");
+    expect(html).toContain('aria-label="Next idea"');
+    expect(html).toMatch(/🌱<\/span><span class="jn-chip__label">Evergreen</);
+    expect(html).toContain("🌱 Worth a try");
+    expect(html).toContain("✨ Solid");
+  });
+
+  it("shimmers the idea being rewritten", () => {
     const html = render({ ...idleCardView, idea: () => ({ tweaked: "spicier" }) });
-    expect(html).toContain("Asked Claude for a spicier version.");
+    expect(html).toContain("is-rewriting");
+    expect(html).toContain("Rewriting… 🌶️");
   });
 
   it("reflects what the creator did, from the view context", () => {
     const html = render({
+      ...idleCardView,
       ideaNumber: () => 1,
-      idea: () => ({ opened: true, copied: "manual", killed: true }),
+      idea: () => ({ opened: true, killed: true }),
       rule: () => "accepted",
-      preview: false,
     });
     expect(html).toContain("Opened in X");
-    expect(html).toContain("jn-copybox__area");
+    expect(html).toContain("June will check how it did next time.");
     expect(html).toContain("is-gone");
-    expect(html).toContain("Saved. June will do this from now on.");
-    expect(html).not.toContain("Yes, keep it");
+    expect(html).toContain("June will remember that.");
+    expect(html).not.toContain("Keep it");
   });
 
   it("disables actions in preview", () => {
     const html = render({ ...idleCardView, preview: true });
-    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>.*Post on X/);
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Post on/);
   });
 
   it("renders custom layouts with Text and Button", () => {
@@ -108,6 +134,19 @@ describe("June component library", () => {
       steps: [{ type: "custom_action", name: "KillIdea", params: { draftId: ID } }],
     });
     expect([scoreTone(9), scoreTone(6), scoreTone(2)]).toEqual(["hot", "warm", "cool"]);
+    expect([vibe(10), vibe(7), vibe(5)]).toEqual(["🔥 Hot pick", "✨ Solid", "🌱 Worth a try"]);
+    const card = (id: string) => ({
+      type: "element",
+      typeName: "PostCard",
+      props: { draftId: id },
+    });
+    const label = { type: "element", typeName: "Text", props: { text: "Mon" } };
+    expect(groupPostCards([label, card("1"), card("2"), label, card("3")])).toEqual([
+      label,
+      { deck: [card("1"), card("2")] },
+      label,
+      { deck: [card("3")] },
+    ]);
     expect(isEvergreen(" Evergreen ")).toBe(true);
   });
 });

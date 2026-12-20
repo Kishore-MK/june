@@ -126,3 +126,11 @@ export function Lightbulb(props: IconProps) {
     </Svg>
   );
 }
+
+export function ChevronRight(props: IconProps) {
+  return (
+    <Svg strokeWidth={2.4} {...props}>
+      <path d="m9 5 7 7-7 7" />
+    </Svg>
+  );
+}
