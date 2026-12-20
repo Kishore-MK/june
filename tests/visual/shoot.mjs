@@ -210,7 +210,7 @@ async function interactions(theme, w) {
   );
 
   // Post on X: open-link with the X text prefilled.
-  await idea(inner, 0).getByRole("tab", { name: /^X/ }).click();
+  await idea(inner, 0).getByRole("tab", { name: "X" }).click();
   await idea(inner, 0)
     .getByRole("button", { name: /^Post on/ })
     .click();
