@@ -4,6 +4,7 @@
     "includes": [
       "**",
       "!node_modules",
+      "!.worktrees",
       "!.next",
       "!ui/dist",
       "!src/mcp/generated",
