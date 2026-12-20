@@ -38,9 +38,33 @@ export interface ActionDeps {
 /** Claude refuses ui/message over 8,000 chars (send-messages docs); stay well under. */
 export const MAX_MESSAGE_CHARS = 2000;
 
+const X_INTENT = "https://x.com/intent/tweet?text=";
+
+/** Where "Copy & open Instagram" goes after copying (Instagram has no caption intent on the web). */
+export const INSTAGRAM_URL = "https://www.instagram.com/";
+
 /** X's official post web intent: https://docs.x.com/x-for-websites/post-button/guides/web-intent */
 export function xIntentUrl(text: string): string {
-  return `https://x.com/intent/tweet?text=${encodeURIComponent(text)}`;
+  return `${X_INTENT}${encodeURIComponent(text)}`;
+}
+
+/**
+ * The only links the card opens (plans/11-experience.md, data flow): the X post intent and
+ * Instagram's home page. Everything else, including model-written @OpenUrl, is dropped.
+ */
+export function allowedLink(url: string): string | null {
+  if (url === INSTAGRAM_URL) return url;
+  if (!url.startsWith(X_INTENT)) return null;
+  try {
+    const parsed = new URL(url);
+    const ok =
+      parsed.origin === "https://x.com" &&
+      parsed.pathname === "/intent/tweet" &&
+      [...parsed.searchParams.keys()].every((k) => k === "text");
+    return ok ? url : null;
+  } catch {
+    return null;
+  }
 }
 
 /** One line, no invisible characters, at most `max` chars (Claude's ui/message character rules). */
@@ -56,7 +80,7 @@ export function tweakMessage(number: number | null, how: TweakHow, xText: string
   const which = number ? `idea ${number}` : "this idea";
   const quote = xText ? ` ("${snippet(xText, 100)}")` : "";
   const ask = how === "spicier" ? "spicier" : "shorter";
-  return `Make ${which}${quote} ${ask}. Keep my voice and rules, then show it with june_show.`;
+  return `Make ${which}${quote} ${ask}. Keep my voice and rules, then show only the rewritten idea with june_show (one draft).`;
 }
 
 function limitMessage(text: string): string {
@@ -125,13 +149,18 @@ export function createActionHandler(deps: ActionDeps) {
   }
 
   async function openUrl(url: string) {
+    const safe = allowedLink(url);
+    if (!safe) {
+      log(`blocked a link outside the allowlist: ${url.slice(0, 60)}`);
+      return;
+    }
     try {
-      const r = await host.openLink({ url });
+      const r = await host.openLink({ url: safe });
       if (!r.isError) return;
     } catch (e) {
       log("openLink failed", e);
     }
-    deps.openWindow?.(url);
+    deps.openWindow?.(safe);
   }
 
   async function sendUserMessage(text: string): Promise<boolean> {
@@ -167,6 +196,8 @@ export function createActionHandler(deps: ActionDeps) {
         // Called first, still inside the click, so the clipboard sees the user gesture.
         const ok = await deps.copyText(str(p.caption));
         store.set((s) => patchIdea(s, keyFor(draftId), { copied: ok ? "ok" : "manual" }));
+        // Open Instagram only once the caption is on the clipboard; otherwise stay for the select box.
+        if (ok) await openUrl(INSTAGRAM_URL);
         await mark(draftId, "copied_ig");
         await syncModelContext();
         return;
@@ -230,8 +261,7 @@ export function createActionHandler(deps: ActionDeps) {
         return;
       }
       case "open_url": {
-        const url = str(p.url);
-        if (/^https?:\/\//i.test(url)) await openUrl(url);
+        await openUrl(str(p.url));
         return;
       }
       default:

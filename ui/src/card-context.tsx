@@ -24,6 +24,10 @@ export interface CardView {
   rule(observationKey: string): RuleState;
   /** True while the card is a preview (tool input still streaming): actions are disabled. */
   preview: boolean;
+  /** The creator's handles, for the post preview (avatar initial and @handle). */
+  creator: { x: string | null; instagram: string | null };
+  /** True once every idea on the card was skipped (the greeting stops saying posts are ready). */
+  cleared: boolean;
 }
 
 export const idleCardView: CardView = {
@@ -31,6 +35,8 @@ export const idleCardView: CardView = {
   idea: () => ({}),
   rule: () => "idle",
   preview: false,
+  creator: { x: null, instagram: null },
+  cleared: false,
 };
 
 export const CardViewContext = createContext<CardView>(idleCardView);

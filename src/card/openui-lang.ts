@@ -39,29 +39,30 @@ function olNumber(value: number): string {
   return String(Math.max(0, Math.min(10, Math.round(value))));
 }
 
-export function cardTitle(ideas: number): string {
-  if (ideas === 0) return "All caught up";
-  return ideas === 1 ? "1 idea for today" : `${ideas} ideas for today`;
+/** The greeting: "Hey @maya 👋" (X handle first, then Instagram). */
+export function cardTitle(creator: CardContent["creator"]): string {
+  const handle = creator?.x ?? creator?.instagram ?? null;
+  return handle ? `Hey @${handle} 👋` : "Hey there 👋";
 }
 
-export function cardSubtitle(creator: CardContent["creator"]): string {
-  const x = creator?.x ?? null;
-  const ig = creator?.instagram ?? null;
-  if (x && ig) return x === ig ? `For @${x} · X + Instagram` : `For @${x} · @${ig}`;
-  if (x) return `For @${x} on X`;
-  if (ig) return `For @${ig} on Instagram`;
-  return "Ready to post, in your voice";
+/** The subline under the greeting; the card view sets "ready" in the serif accent. */
+export function cardSubtitle(ideas: number): string {
+  if (ideas === 0) return "All caught up for today";
+  return ideas === 1 ? "1 post ready for today" : `${ideas} posts ready for today`;
 }
 
-export const PREVIEW_TITLE = "Writing your ideas…";
-export const PREVIEW_SUBTITLE = "In your voice, riding what's trending";
+export const PREVIEW_TITLE = "Writing your posts…";
+export const PREVIEW_SUBTITLE = "June is reading your posts and today's trends";
 
-/** The default card: header, an optional "June noticed…" rule, then 1-3 PostCards. */
+/**
+ * The default card: greeting, an optional "June noticed…" rule, then 1-3 PostCards (the card view
+ * shows consecutive PostCards as a swipeable deck).
+ */
 export function draftsToOpenUI(meta: CardContent): string {
   const ideas = meta.drafts.filter((d) => d.status !== "killed").slice(0, MAX_CARD_IDEAS);
   const children = ["header"];
-  const title = meta.preview ? PREVIEW_TITLE : cardTitle(ideas.length);
-  const subtitle = meta.preview ? PREVIEW_SUBTITLE : cardSubtitle(meta.creator);
+  const title = meta.preview ? PREVIEW_TITLE : cardTitle(meta.creator);
+  const subtitle = meta.preview ? PREVIEW_SUBTITLE : cardSubtitle(ideas.length);
   const lines: string[] = [`header = CardHeader(${olString(title)}, ${olString(subtitle)})`];
 
   const rule = meta.ruleProposal;

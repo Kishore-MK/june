@@ -1,12 +1,14 @@
 /**
  * June's OpenUI component library. The model (through june_ui_guide) and draftsToOpenUI write
  * OpenUI Lang against it; <Renderer library={juneLibrary}> draws it inside the MCP App.
+ * Look and flow: plans/11-experience.md ("soft social").
  *
  * Props key order is the positional argument order in OpenUI Lang, so never reorder keys:
  * src/card/generated/openui.ts (prompt + JSON schema) is generated from this file, and a test
  * fails when it is stale. Regenerate with: scripts/dc npx tsx ui/scripts/gen-openui.ts
  *
  * No CSS imports here: the generator and the server-side tests load this file in plain Node.
+ * Post text is always rendered as React text, never as HTML.
  */
 import {
   type ActionPlan,
@@ -16,22 +18,19 @@ import {
   useIsStreaming,
   useTriggerAction,
 } from "@openuidev/react-lang";
-import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  Fragment,
+  type KeyboardEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { z } from "zod";
 import { juneActions, type RuleDecision, type TweakHow } from "./actions";
 import { useCardView } from "./card-context";
-import {
-  Check,
-  Chili,
-  Close,
-  Flame,
-  InstagramLogo,
-  Leaf,
-  Lightbulb,
-  Scissors,
-  Sparkle,
-  XLogo,
-} from "./icons";
+import { Check, ChevronRight, InstagramLogo, Sparkle, XLogo } from "./icons";
 
 /** One custom-action step, in the plan shape the renderer runs (`{ steps: [...] }`). */
 export function actionPlan(name: string, params: Record<string, unknown>): ActionPlan {
@@ -50,62 +49,130 @@ function cx(...names: (string | false | null | undefined)[]): string {
 
 export function scoreTone(score: number): "hot" | "warm" | "cool" {
   if (score >= 8) return "hot";
-  if (score >= 5) return "warm";
+  if (score >= 6) return "warm";
   return "cool";
+}
+
+/** The vibe pill that replaces the numeric score (plans/11-experience.md). */
+export function vibe(score: number): string {
+  const tone = scoreTone(score);
+  if (tone === "hot") return "🔥 Hot pick";
+  if (tone === "warm") return "✨ Solid";
+  return "🌱 Worth a try";
 }
 
 export function isEvergreen(topic: string): boolean {
   return topic.trim().toLowerCase() === "evergreen";
 }
 
+/** How long Skip's fly-out runs (styles.css .jn-idea.is-gone) before the idea leaves the deck. */
+const FLY_MS = 300;
+/** How long a Spicier/Shorter idea shimmers; Claude shows the rewrite as a new card below. */
+const REWRITE_MS = 20000;
+
+/** The draftId of a rendered PostCard element, or null for anything else. */
+function draftIdOf(node: unknown): string | null {
+  if (!node || typeof node !== "object") return null;
+  const n = node as { type?: unknown; typeName?: unknown; props?: { draftId?: unknown } };
+  if (n.type !== "element" || n.typeName !== "PostCard") return null;
+  return typeof n.props?.draftId === "string" ? n.props.draftId : null;
+}
+
+function reducedMotion(): boolean {
+  return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
 // ---------- Layout ----------
+
+/** Groups runs of PostCards so a column Stack can show each run as one swipeable deck. */
+export function groupPostCards(children: unknown[]): (unknown | { deck: unknown[] })[] {
+  const out: (unknown | { deck: unknown[] })[] = [];
+  for (const child of children) {
+    const last = out[out.length - 1] as { deck?: unknown[] } | undefined;
+    if (draftIdOf(child) === null) out.push(child);
+    else if (last && Array.isArray(last.deck)) last.deck.push(child);
+    else out.push({ deck: [child] });
+  }
+  return out;
+}
 
 const Stack = defineComponent({
   name: "Stack",
   description:
-    'Layout container and the root of every card. direction "column" (default) or "row"; gap "s", "m" (default) or "l".',
+    'Layout container and the root of every card. direction "column" (default) or "row"; gap "s", "m" (default) or "l". PostCards next to each other in a column show as a swipeable deck, one at a time.',
   props: z.object({
     children: z.array(z.any()),
     direction: z.enum(["column", "row"]).optional(),
     gap: z.enum(["s", "m", "l"]).optional(),
   }),
-  component: ({ props, renderNode }) => (
-    <div
-      className={cx(
-        "jn-stack",
-        props.direction === "row" && "jn-stack--row",
-        `jn-gap-${props.gap ?? "m"}`,
-      )}
-    >
-      {renderNode(props.children)}
-    </div>
-  ),
+  component: ({ props, renderNode }) => {
+    const row = props.direction === "row";
+    const children = Array.isArray(props.children) ? props.children : [];
+    return (
+      <div className={cx("jn-stack", row && "jn-stack--row", `jn-gap-${props.gap ?? "m"}`)}>
+        {row
+          ? renderNode(children)
+          : groupPostCards(children).map((item, i) => {
+              const deck = (item as { deck?: unknown[] }).deck;
+              return Array.isArray(deck) ? (
+                <DeckView
+                  key={`deck-${draftIdOf(deck[0]) ?? i}`}
+                  items={deck}
+                  renderNode={renderNode}
+                />
+              ) : (
+                <Fragment key={(item as { statementId?: string }).statementId ?? i}>
+                  {renderNode(item)}
+                </Fragment>
+              );
+            })}
+      </div>
+    );
+  },
 });
+
+/** Renders "ready" in the serif italic accent, the one styled word on the card. */
+function withAccent(text: string): ReactNode {
+  const at = text.indexOf("ready");
+  if (at < 0) return text;
+  return (
+    <>
+      {text.slice(0, at)}
+      <em className="jn-serif">ready</em>
+      {text.slice(at + 5)}
+    </>
+  );
+}
 
 const CardHeader = defineComponent({
   name: "CardHeader",
-  description: "Card title with June's mark and an optional one-line subtitle. Put it first.",
+  description:
+    'The greeting at the top, e.g. "Hey @maya 👋", with a short subline such as "3 posts ready for today". Put it first.',
   props: z.object({
     title: z.string(),
     subtitle: z.string().optional(),
   }),
-  component: ({ props }) => (
-    <header className="jn-header">
-      <span className="jn-mark" aria-hidden>
-        <Sparkle width={16} height={16} />
-      </span>
-      <div className="jn-header__text">
-        <h2 className="jn-title">{props.title}</h2>
-        {props.subtitle ? <p className="jn-subtitle">{props.subtitle}</p> : null}
-      </div>
-    </header>
-  ),
+  component: ({ props }) => {
+    const { cleared } = useCardView();
+    const sub = cleared ? "All caught up for today" : props.subtitle;
+    return (
+      <header className="jn-hello">
+        <span className="jn-sun" aria-hidden>
+          <Sparkle width={18} height={18} />
+        </span>
+        <div className="jn-hello__text">
+          <h2 className="jn-hello__title">{props.title}</h2>
+          {sub ? <p className="jn-hello__sub">{withAccent(sub)}</p> : null}
+        </div>
+      </header>
+    );
+  },
 });
 
 const Text = defineComponent({
   name: "Text",
   description:
-    'A short line of text. tone "body" (default), "muted", or "label" (small caps heading).',
+    'A short line of text. tone "body" (default), "muted", or "label" (small heading, e.g. a day).',
   props: z.object({
     text: z.string(),
     tone: z.enum(["body", "muted", "label"]).optional(),
@@ -121,10 +188,10 @@ function TrendChipView({ topic, heat }: { topic: string; heat?: number | null })
   const evergreen = isEvergreen(topic);
   return (
     <span
-      className={cx("jn-chip", evergreen ? "jn-chip--evergreen" : "jn-chip--trend")}
+      className={cx("jn-chip", evergreen ? "jn-chip--steady" : "jn-chip--hot")}
       title={heat != null ? `${topic} · heat ${Math.round(heat)}` : topic}
     >
-      {evergreen ? <Leaf width={14} height={14} /> : <Flame width={14} height={14} />}
+      <span aria-hidden>{evergreen ? "🌱" : "🔥"}</span>
       <span className="jn-chip__label">{evergreen ? "Evergreen" : topic}</span>
     </span>
   );
@@ -132,7 +199,7 @@ function TrendChipView({ topic, heat }: { topic: string; heat?: number | null })
 
 const TrendChip = defineComponent({
   name: "TrendChip",
-  description: 'The trend an idea rides, e.g. "#homecafe". "evergreen" shows a leaf.',
+  description: 'The trend an idea rides, e.g. "#homecafe". "evergreen" shows 🌱 Evergreen.',
   props: z.object({
     topic: z.string(),
     heat: z.number().optional(),
@@ -140,35 +207,33 @@ const TrendChip = defineComponent({
   component: ({ props }) => <TrendChipView topic={props.topic} heat={props.heat} />,
 });
 
-function ScoreBadgeView({ score }: { score: number }) {
+function VibeView({ score }: { score: number }) {
   const value = Math.max(0, Math.min(10, Math.round(score)));
+  const tone = scoreTone(value);
   return (
     <span
-      className={cx("jn-score", `jn-score--${scoreTone(value)}`)}
-      style={{ "--jn-score": value } as CSSProperties}
+      className={cx(
+        "jn-chip",
+        `jn-chip--${tone === "hot" ? "hot" : tone === "warm" ? "info" : "steady"}`,
+      )}
       role="img"
-      aria-label={`Score ${value} out of 10`}
-      title="How well June thinks this will do for you"
+      aria-label={`${vibe(value).slice(3)}: score ${value} out of 10`}
     >
-      <span className="jn-score__ring" aria-hidden />
-      <span className="jn-score__num" aria-hidden>
-        {value}
-        <span className="jn-score__of">/10</span>
-      </span>
+      {vibe(value)}
     </span>
   );
 }
 
 const ScoreBadge = defineComponent({
   name: "ScoreBadge",
-  description: "June's 1-10 confidence that an idea will do well for this creator.",
+  description: "June's 1-10 confidence, shown as a vibe: 🔥 Hot pick, ✨ Solid or 🌱 Worth a try.",
   props: z.object({ score: z.number() }),
-  component: ({ props }) => <ScoreBadgeView score={props.score} />,
+  component: ({ props }) => <VibeView score={props.score} />,
 });
 
 // ---------- Buttons ----------
 
-function ActionButton({
+function Pill({
   children,
   onClick,
   variant,
@@ -178,7 +243,7 @@ function ActionButton({
 }: {
   children: ReactNode;
   onClick: () => void;
-  variant: "x" | "ig" | "primary" | "secondary" | "ghost";
+  variant: "primary" | "ig" | "soft" | "ghost";
   disabled?: boolean;
   done?: boolean;
   label?: string;
@@ -210,13 +275,13 @@ const Button = defineComponent({
     const streaming = useIsStreaming();
     const { preview } = useCardView();
     return (
-      <ActionButton
-        variant={props.variant ?? "primary"}
+      <Pill
+        variant={props.variant === "secondary" ? "soft" : "primary"}
         disabled={streaming || preview}
         onClick={() => void trigger(props.label, undefined, props.action as ActionPlan | undefined)}
       >
         {props.label}
-      </ActionButton>
+      </Pill>
     );
   },
 });
@@ -224,6 +289,8 @@ const Button = defineComponent({
 // ---------- PostCard ----------
 
 const CAPTION_CLAMP_CHARS = 240;
+/** X counts up to 280; June shows the count only when a post gets close. */
+const X_COUNT_FROM = 260;
 
 function CopyBox({ text }: { text: string }) {
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -233,23 +300,28 @@ function CopyBox({ text }: { text: string }) {
   }, []);
   return (
     <div className="jn-copybox">
-      <p className="jn-copybox__hint">
-        Copying is blocked here. The caption is selected: press ⌘C or Ctrl+C, or press and hold.
-      </p>
+      <p className="jn-copybox__hint">Press and hold to copy (or ⌘C / Ctrl+C).</p>
       <textarea
         ref={ref}
         className="jn-copybox__area"
         readOnly
         value={text}
-        rows={Math.min(8, Math.max(3, text.split("\n").length))}
+        rows={Math.min(6, Math.max(3, text.split("\n").length))}
         onFocus={(e) => e.currentTarget.select()}
       />
     </div>
   );
 }
 
-/** How long the Kill collapse runs (styles.css .jn-collapse) before the idea leaves the layout. */
-const COLLAPSE_MS = 340;
+function initialOf(handle: string | null): string {
+  const letter = handle?.match(/[a-z0-9]/i)?.[0];
+  return letter ? letter.toUpperCase() : "✦";
+}
+
+const REWRITE_LABEL: Record<TweakHow, string> = {
+  spicier: "Rewriting… 🌶️",
+  shorter: "Making it shorter… ✂️",
+};
 
 function PostCardView(props: {
   draftId: string;
@@ -264,160 +336,168 @@ function PostCardView(props: {
   const view = useCardView();
   const [tab, setTab] = useState<"x" | "ig">("x");
   const [expanded, setExpanded] = useState(false);
+  const [settled, setSettled] = useState<TweakHow | null>(null);
   const [removed, setRemoved] = useState(false);
   const state = view.idea(props.draftId);
-  const number = view.ideaNumber(props.draftId);
   const disabled = streaming || view.preview;
+  const onX = tab === "x";
+  const text = onX ? props.xText : props.igCaption;
   const xLength = [...props.xText].length;
-  const caption = props.igCaption;
-  const long = caption.length > CAPTION_CLAMP_CHARS || caption.split("\n").length > 6;
+  const long = !onX && (text.length > CAPTION_CLAMP_CHARS || text.split("\n").length > 6);
+  const handle = onX
+    ? (view.creator.x ?? view.creator.instagram)
+    : (view.creator.instagram ?? view.creator.x);
 
-  // After the collapse, take the idea out of the layout so it leaves no gap.
+  // Spicier/Shorter: shimmer while Claude rewrites; the new version arrives as a new card.
+  const rewriting = state.tweaked !== undefined && settled !== state.tweaked;
   useEffect(() => {
-    if (!state.killed) {
-      setRemoved(false);
-      return;
-    }
-    const timer = setTimeout(() => setRemoved(true), COLLAPSE_MS);
+    const how = state.tweaked;
+    if (!how) return;
+    const timer = setTimeout(() => setSettled(how), REWRITE_MS);
+    return () => clearTimeout(timer);
+  }, [state.tweaked]);
+
+  // Skip: after the fly-out, leave the layout (the Deck removes the slide too).
+  useEffect(() => {
+    if (!state.killed) return;
+    const timer = setTimeout(() => setRemoved(true), FLY_MS);
     return () => clearTimeout(timer);
   }, [state.killed]);
 
   const tweak = (how: TweakHow) => fire("Tweak", { draftId: props.draftId, how });
-  const tabButton = (id: "x" | "ig", label: string) => (
+  const tabButton = (id: "x" | "ig", label: string, icon: ReactNode) => (
     <button
       type="button"
       role="tab"
       aria-selected={tab === id}
-      className={cx("jn-seg__btn", tab === id && "is-on")}
+      className={cx("jn-tab", tab === id && "is-on")}
       onClick={() => setTab(id)}
     >
+      {icon}
       {label}
     </button>
   );
 
   return (
-    <div
-      className={cx("jn-collapse", state.killed && "is-gone")}
+    <article
+      className={cx("jn-idea", state.killed && "is-gone", rewriting && "is-rewriting")}
+      aria-label="Post idea"
       aria-hidden={state.killed}
       hidden={removed}
+      data-draft-id={props.draftId}
     >
-      <article
-        className="jn-idea"
-        aria-label={number ? `Idea ${number}` : "Post idea"}
-        data-draft-id={props.draftId}
-      >
-        <div className="jn-idea__top">
-          {number ? (
-            <span className="jn-idea__num" aria-hidden>
-              {number}
-            </span>
-          ) : null}
-          <TrendChipView topic={props.trend} />
-          <span className="jn-spacer" />
-          <ScoreBadgeView score={props.score} />
+      <div className="jn-idea__top">
+        <div className="jn-tabs" role="tablist" aria-label="Platform">
+          {tabButton("x", "X", <XLogo width={13} height={13} />)}
+          {tabButton("ig", "Instagram", <InstagramLogo width={14} height={14} />)}
         </div>
+        <VibeView score={props.score} />
+      </div>
 
-        <div className="jn-idea__bar">
-          <div className="jn-seg" role="tablist" aria-label="Show the text for">
-            {tabButton("x", "X post")}
-            {tabButton("ig", "IG caption")}
-          </div>
-          {tab === "x" ? (
-            <span className={cx("jn-count", xLength > 280 && "is-over")}>{xLength}/280</span>
-          ) : null}
-        </div>
+      <div className="jn-idea__who">
+        <span className="jn-avatar" aria-hidden>
+          {initialOf(handle)}
+        </span>
+        <span className="jn-idea__handle">{handle ? `@${handle}` : "You"}</span>
+        <span className="jn-idea__when">· now</span>
+      </div>
 
-        <div className="jn-idea__body" role="tabpanel">
-          {tab === "x" ? (
-            <p className="jn-post">{props.xText}</p>
-          ) : (
-            <>
-              <p className={cx("jn-post", "jn-post--caption", long && !expanded && "is-clamped")}>
-                {caption}
-              </p>
-              {long ? (
-                <button type="button" className="jn-more" onClick={() => setExpanded((v) => !v)}>
-                  {expanded ? "Show less" : "Show all"}
-                </button>
-              ) : null}
-            </>
-          )}
-        </div>
-
-        {props.why ? (
-          <p className="jn-why">
-            <Lightbulb width={15} height={15} />
-            <span>{props.why}</span>
+      <div className="jn-idea__body" role="tabpanel">
+        <p className={cx("jn-idea__text", long && !expanded && "is-clamped")}>{text}</p>
+        {long ? (
+          <button type="button" className="jn-more" onClick={() => setExpanded((v) => !v)}>
+            {expanded ? "Show less" : "Show all"}
+          </button>
+        ) : null}
+        {rewriting && state.tweaked ? (
+          <p className="jn-rewriting" role="status">
+            {REWRITE_LABEL[state.tweaked]}
           </p>
         ) : null}
+      </div>
 
-        {state.copied === "manual" ? <CopyBox text={caption} /> : null}
-
-        <div className="jn-idea__foot">
-          <div className="jn-actions">
-            <ActionButton
-              variant="x"
-              disabled={disabled}
-              done={state.opened}
-              onClick={() => fire("PostOnX", { draftId: props.draftId, text: props.xText })}
-            >
-              {state.opened ? <Check /> : <XLogo />}
-              {state.opened ? "Opened in X" : "Post on X"}
-            </ActionButton>
-            <ActionButton
-              variant="ig"
-              disabled={disabled}
-              done={state.copied === "ok"}
-              onClick={() => fire("CopyForIG", { draftId: props.draftId, caption })}
-            >
-              {state.copied === "ok" ? <Check /> : <InstagramLogo />}
-              {state.copied === "ok" ? "Copied" : "Copy for IG"}
-            </ActionButton>
-          </div>
-
-          <div className="jn-more-row">
-            <ActionButton
-              variant="ghost"
-              disabled={disabled}
-              done={state.tweaked === "spicier"}
-              onClick={() => tweak("spicier")}
-            >
-              <Chili width={16} height={16} /> Spicier
-            </ActionButton>
-            <ActionButton
-              variant="ghost"
-              disabled={disabled}
-              done={state.tweaked === "shorter"}
-              onClick={() => tweak("shorter")}
-            >
-              <Scissors width={16} height={16} /> Shorter
-            </ActionButton>
-            <ActionButton
-              variant="ghost"
-              disabled={disabled}
-              label="Remove this idea"
-              onClick={() => fire("KillIdea", { draftId: props.draftId })}
-            >
-              <Close width={16} height={16} /> Kill
-            </ActionButton>
-          </div>
-        </div>
-
-        {state.tweaked ? (
-          <p className="jn-tweaked" role="status">
-            <Sparkle width={14} height={14} />
-            Asked Claude for a {state.tweaked} version.
-          </p>
+      <div className="jn-idea__meta">
+        <TrendChipView topic={props.trend} />
+        {onX && xLength > X_COUNT_FROM ? (
+          <span className={cx("jn-count", xLength > 280 && "is-over")}>{xLength}/280</span>
         ) : null}
-      </article>
-    </div>
+      </div>
+      {props.why ? <p className="jn-why">💡 {props.why}</p> : null}
+
+      <div className="jn-idea__actions">
+        {!onX && state.copied === "manual" ? <CopyBox text={props.igCaption} /> : null}
+        {onX ? (
+          <Pill
+            variant="primary"
+            disabled={disabled}
+            done={state.opened}
+            onClick={() => fire("PostOnX", { draftId: props.draftId, text: props.xText })}
+          >
+            {state.opened ? (
+              <>
+                <Check width={17} height={17} /> Opened in X
+              </>
+            ) : (
+              <>
+                Post on <XLogo width={15} height={15} />
+              </>
+            )}
+          </Pill>
+        ) : (
+          <Pill
+            variant="ig"
+            disabled={disabled}
+            done={state.copied === "ok"}
+            onClick={() => fire("CopyForIG", { draftId: props.draftId, caption: props.igCaption })}
+          >
+            {state.copied === "ok" ? (
+              <>
+                <Check width={17} height={17} /> Copied, paste it in Instagram
+              </>
+            ) : (
+              "Copy & open Instagram"
+            )}
+          </Pill>
+        )}
+        {onX && state.opened ? (
+          <p className="jn-note">June will check how it did next time.</p>
+        ) : null}
+
+        <div className="jn-chips">
+          <Pill
+            variant="soft"
+            disabled={disabled}
+            done={state.tweaked === "spicier"}
+            onClick={() => tweak("spicier")}
+          >
+            🌶️ Spicier
+          </Pill>
+          <Pill
+            variant="soft"
+            disabled={disabled}
+            done={state.tweaked === "shorter"}
+            onClick={() => tweak("shorter")}
+          >
+            ✂️ Shorter
+          </Pill>
+          <Pill
+            variant="soft"
+            disabled={disabled}
+            label="Skip this idea"
+            onClick={() => fire("KillIdea", { draftId: props.draftId })}
+          >
+            👋 Skip
+          </Pill>
+        </div>
+      </div>
+    </article>
   );
 }
 
 const PostCard = defineComponent({
   name: "PostCard",
   description:
-    "One ready-to-post idea with X and Instagram tabs, score, trend and why, plus Post on X / Copy for IG / Spicier / Shorter / Kill buttons built in.",
+    "One ready-to-post idea, shown like the real post, with X and Instagram tabs, a vibe pill, the trend and why, plus Post on X / Copy & open Instagram / Spicier / Shorter / Skip built in.",
   props: z.object({
     draftId: z.string(),
     xText: z.string(),
@@ -429,11 +509,150 @@ const PostCard = defineComponent({
   component: ({ props }) => <PostCardView {...props} />,
 });
 
+// ---------- Deck ----------
+
+function DeckView({
+  items,
+  renderNode,
+}: {
+  items: unknown[];
+  renderNode: (node: unknown) => ReactNode;
+}) {
+  const view = useCardView();
+  const track = useRef<HTMLDivElement>(null);
+  const seen = useRef(new Set<string>());
+  const [index, setIndex] = useState(0);
+  const [gone, setGone] = useState<string[]>([]);
+  const [toast, setToast] = useState(false);
+
+  const list = items.filter(Boolean);
+  const killedKey = list
+    .map(draftIdOf)
+    .filter((id): id is string => id !== null && view.idea(id).killed === true)
+    .join(",");
+  const visible = list.filter((n) => {
+    const id = draftIdOf(n);
+    return id === null || !gone.includes(id);
+  });
+  const count = visible.length;
+  const current = Math.min(index, Math.max(0, count - 1));
+
+  // A new Skip: let the card fly out, then drop its slide and say "Skipped".
+  useEffect(() => {
+    const fresh = killedKey.split(",").filter((id) => id && !seen.current.has(id));
+    if (!fresh.length) return;
+    for (const id of fresh) seen.current.add(id);
+    const out = setTimeout(() => {
+      setGone((g) => [...g, ...fresh]);
+      setToast(true);
+    }, FLY_MS);
+    const hide = setTimeout(() => setToast(false), FLY_MS + 1800);
+    return () => {
+      clearTimeout(out);
+      clearTimeout(hide);
+    };
+  }, [killedKey]);
+
+  const step = useCallback(() => {
+    const el = track.current;
+    const slide = el?.firstElementChild as HTMLElement | null;
+    if (!el || !slide) return 0;
+    const gap = Number.parseFloat(getComputedStyle(el).columnGap) || 0;
+    return slide.offsetWidth + gap;
+  }, []);
+
+  const go = (to: number) => {
+    const el = track.current;
+    const next = Math.max(0, Math.min(count - 1, to));
+    if (!el) return;
+    el.scrollTo({ left: next * step(), behavior: reducedMotion() ? "auto" : "smooth" });
+    setIndex(next);
+  };
+
+  const onScroll = () => {
+    const el = track.current;
+    const w = step();
+    if (el && w) setIndex(Math.round(el.scrollLeft / w));
+  };
+
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "ArrowRight") go(current + 1);
+    else if (e.key === "ArrowLeft") go(current - 1);
+    else return;
+    e.preventDefault();
+  };
+
+  // Every idea skipped: the deck leaves; the card shows "All clear ✨" (App.tsx).
+  if (count === 0) return null;
+
+  return (
+    <section className="jn-deck" aria-roledescription="carousel" aria-label="Post ideas">
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: the focusable scroll track takes arrow keys (APG carousel) */}
+      <div
+        ref={track}
+        className="jn-deck__track"
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: the deck scrolls with arrow keys when focused
+        tabIndex={0}
+        onScroll={onScroll}
+        onKeyDown={onKeyDown}
+      >
+        {visible.map((node, i) => (
+          // biome-ignore lint/a11y/useSemanticElements: APG carousel slides are role="group" divs
+          <div
+            key={draftIdOf(node) ?? i}
+            className="jn-deck__slide"
+            role="group"
+            aria-roledescription="slide"
+            aria-label={`${i + 1} of ${count}`}
+          >
+            {renderNode(node)}
+          </div>
+        ))}
+      </div>
+      {count > 1 ? (
+        <div className="jn-deck__nav">
+          <button
+            type="button"
+            className="jn-round jn-round--prev"
+            aria-label="Previous idea"
+            disabled={current === 0}
+            onClick={() => go(current - 1)}
+          >
+            <ChevronRight width={18} height={18} />
+          </button>
+          <span className="jn-dots" aria-hidden>
+            {visible.map((node, i) => (
+              <span key={draftIdOf(node) ?? i} className={cx("jn-dot", i === current && "is-on")} />
+            ))}
+          </span>
+          <span className="jn-deck__count" aria-live="polite">
+            {current + 1} of {count}
+          </span>
+          <button
+            type="button"
+            className="jn-round"
+            aria-label="Next idea"
+            disabled={current === count - 1}
+            onClick={() => go(current + 1)}
+          >
+            <ChevronRight width={18} height={18} />
+          </button>
+        </div>
+      ) : null}
+      {toast ? (
+        <p className="jn-toast" role="status">
+          👋 Skipped
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
 // ---------- RuleProposal ----------
 
 const RULE_DONE: Record<string, string> = {
-  accepted: "Saved. June will do this from now on.",
-  rejected: "Got it. June won't suggest this again.",
+  accepted: "June will remember that.",
+  rejected: "Got it. June won't suggest that again.",
 };
 
 function RuleProposalView({ observationKey, text }: { observationKey: string; text: string }) {
@@ -446,34 +665,31 @@ function RuleProposalView({ observationKey, text }: { observationKey: string; te
   const busy = state === "saving";
   const disabled = streaming || view.preview || busy;
 
-  return (
-    <section className={cx("jn-rule", done && "is-done")} aria-live="polite" aria-busy={busy}>
-      <div className="jn-rule__main">
-        <div className="jn-rule__head">
-          <span className="jn-rule__icon" aria-hidden>
-            <Sparkle width={13} height={13} />
-          </span>
-          <span className="jn-rule__eyebrow">June noticed</span>
-        </div>
-        <p className="jn-rule__text">{text}</p>
-        {state === "error" ? (
-          <p className="jn-rule__error">Couldn't save that. Try again.</p>
-        ) : null}
-      </div>
-      {done ? (
+  if (done) {
+    return (
+      <section className="jn-rule is-done" aria-live="polite">
         <p className="jn-rule__done">
-          <Check width={16} height={16} /> {RULE_DONE[state]}
+          <span className="jn-tick" aria-hidden>
+            <Check width={14} height={14} />
+          </span>
+          {RULE_DONE[state]}
         </p>
-      ) : (
-        <div className="jn-rule__actions">
-          <ActionButton variant="primary" disabled={disabled} onClick={() => answer("accept")}>
-            {busy ? "Saving…" : "Yes, keep it"}
-          </ActionButton>
-          <ActionButton variant="secondary" disabled={disabled} onClick={() => answer("reject")}>
-            No thanks
-          </ActionButton>
-        </div>
-      )}
+      </section>
+    );
+  }
+  return (
+    <section className="jn-rule" aria-live="polite" aria-busy={busy}>
+      <p className="jn-rule__eyebrow">💡 June noticed</p>
+      <p className="jn-rule__text">{text}</p>
+      {state === "error" ? <p className="jn-rule__error">Couldn't save that. Try again.</p> : null}
+      <div className="jn-rule__actions">
+        <Pill variant="primary" disabled={disabled} onClick={() => answer("accept")}>
+          {busy ? "Saving…" : "Keep it"}
+        </Pill>
+        <Pill variant="ghost" disabled={disabled} onClick={() => answer("reject")}>
+          Nah
+        </Pill>
+      </div>
     </section>
   );
 }
@@ -481,7 +697,7 @@ function RuleProposalView({ observationKey, text }: { observationKey: string; te
 const RuleProposal = defineComponent({
   name: "RuleProposal",
   description:
-    'The "June noticed…" strip: one rule backed by the creator\'s numbers, with Yes / No. At most one per card.',
+    'The "June noticed" card: one rule backed by the creator\'s numbers, with Keep it / Nah. At most one per card.',
   props: z.object({
     observationKey: z.string(),
     text: z.string(),
@@ -499,8 +715,8 @@ export const juneLibrary = createLibrary({
       name: "Card",
       components: ["Stack", "CardHeader", "RuleProposal", "PostCard"],
       notes: [
-        "- A card is root = Stack([header, ...]) with one CardHeader, at most one RuleProposal and 1-3 PostCards.",
-        "- PostCard already has its buttons. Do not add Buttons for posting, copying, tweaking or killing.",
+        "- A card is root = Stack([header, rule, idea1, idea2, idea3]): one CardHeader, at most one RuleProposal, then 1-3 PostCards side by side (they show as a swipeable deck).",
+        "- PostCard already has its buttons. Do not add Buttons for posting, copying, tweaking or skipping.",
       ],
     },
     {
