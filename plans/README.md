@@ -12,5 +12,6 @@ Read in order. Every decision cites a fact in `research/` (official docs and blo
 8. [Build plan](08-build-plan.md): workstreams, agent team, timeline, owner to-dos
 9. [Night Shift](09-night-shift.md): proposal for the second hackathon (pending decision)
 10. [Submission](10-submission.md): Burn The Chat rules, owner checklist, demo script, post draft
+11. [Card experience](11-experience.md): the "soft social" card look, flow, states, tokens and motion
 
 Research notes: [Anthropic](research/01-anthropic.md) · [OpenAI](research/02-openai.md) · [LangChain](research/03-langchain.md) · [Memory and Postgres](research/04-memory-postgres.md) · [Sandboxes](research/05-sandbox.md) · [MCP Apps and OpenUI](research/06-mcp-apps-openui.md) · [Monid and names](research/07-monid-names.md)
