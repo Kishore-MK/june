@@ -10,7 +10,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { Post, Trend } from "@/core/contracts";
 import type { Db } from "@/db/client";
 import * as schema from "@/db/schema";
-import { idempotencyKey, monidFor } from "./client";
+import { createMonidClient, idempotencyKey } from "./client";
 import anyapiSearchFx from "./fixtures/anyapi_twitter.search.json";
 import anyapiUserPostsFx from "./fixtures/anyapi_twitter.user_posts.json";
 import crawl4aiFx from "./fixtures/crawl4ai_x_user-tweets.json";
@@ -104,7 +104,7 @@ describe.skipIf(!url)("monidFor with Postgres", () => {
     const { fetch, calls } = scriptedFetch([
       json(200, completed(anyapiUserPostsFx, 0.0003, "run_x1")),
     ]);
-    const client = monidFor(
+    const client = createMonidClient(
       { creatorId, apiKey: FAKE_KEY },
       { db, fetch, now: clock.now, sleep: clock.sleep },
     );
@@ -153,7 +153,7 @@ describe.skipIf(!url)("monidFor with Postgres", () => {
       json(200, completed(anyapiUserPostsFx, 0.0003)),
       json(200, completed(bumped, 0.0003)),
     ]);
-    const client = monidFor(
+    const client = createMonidClient(
       { creatorId, apiKey: FAKE_KEY },
       { db, fetch, now: clock.now, sleep: clock.sleep },
     );
@@ -186,7 +186,7 @@ describe.skipIf(!url)("monidFor with Postgres", () => {
       }),
       json(200, completed(crawl4aiFx, 0.00013, "run_c1")),
     ]);
-    const client = monidFor(
+    const client = createMonidClient(
       { creatorId, apiKey: FAKE_KEY },
       { db, fetch, now: clock.now, sleep: clock.sleep },
     );
@@ -215,7 +215,7 @@ describe.skipIf(!url)("monidFor with Postgres", () => {
       json(200, completed({ unexpected: true }, 0.0003)),
       json(200, completed(crawl4aiFx, 0.00013)),
     ]);
-    const client = monidFor(
+    const client = createMonidClient(
       { creatorId, apiKey: FAKE_KEY },
       { db, fetch, now: clock.now, sleep: clock.sleep },
     );
@@ -229,7 +229,7 @@ describe.skipIf(!url)("monidFor with Postgres", () => {
     const { fetch, calls } = scriptedFetch([
       json(402, { code: 402, message: "low", errorCode: "WALLET_INSUFFICIENT_FUNDS" }),
     ]);
-    const client = monidFor(
+    const client = createMonidClient(
       { creatorId, apiKey: FAKE_KEY },
       { db, fetch, now: clock.now, sleep: clock.sleep },
     );
@@ -246,7 +246,7 @@ describe.skipIf(!url)("monidFor with Postgres", () => {
     const { fetch, calls } = scriptedFetch([
       json(401, { code: 401, message: "no", errorCode: "UNAUTHENTICATED" }),
     ]);
-    const client = monidFor(
+    const client = createMonidClient(
       { creatorId, apiKey: FAKE_KEY },
       { db, fetch, now: clock.now, sleep: clock.sleep },
     );
@@ -260,7 +260,7 @@ describe.skipIf(!url)("monidFor with Postgres", () => {
     const { fetch, calls } = scriptedFetch([
       json(404, { ...completed(null, 0), providerResponse: { httpStatus: 404 } }),
     ]);
-    const client = monidFor(
+    const client = createMonidClient(
       { creatorId, apiKey: FAKE_KEY },
       { db, fetch, now: clock.now, sleep: clock.sleep },
     );
@@ -286,7 +286,7 @@ describe.skipIf(!url)("monidFor with Postgres", () => {
         return r.method === "POST" ? json(202, accepted) : json(200, accepted);
       },
     ]);
-    const client = monidFor(
+    const client = createMonidClient(
       { creatorId, apiKey: FAKE_KEY },
       { db, fetch, now: clock.now, sleep: clock.sleep, deadlineMs: 8_000 },
     );
@@ -351,7 +351,7 @@ describe.skipIf(!url)("monidFor with Postgres", () => {
         return json(200, completed(q.startsWith("cats") ? topicB : anyapiSearchFx, 0.0004));
       },
     ]);
-    const client = monidFor(
+    const client = createMonidClient(
       { creatorId, apiKey: FAKE_KEY },
       { db, fetch, now: clock.now, sleep: clock.sleep },
     );
@@ -376,7 +376,7 @@ describe.skipIf(!url)("monidFor with Postgres", () => {
   it("labels Instagram trends with the hashtag and caps the per-hashtag results", async () => {
     const clock = fakeClock();
     const { fetch, calls } = scriptedFetch([json(200, completed(everyinfraHashtagFx, 0.001112))]);
-    const client = monidFor(
+    const client = createMonidClient(
       { creatorId, apiKey: FAKE_KEY },
       { db, fetch, now: clock.now, sleep: clock.sleep },
     );
@@ -396,7 +396,7 @@ describe.skipIf(!url)("monidFor with Postgres", () => {
     const { fetch, calls } = scriptedFetch([
       json(500, { code: 500, message: "x", errorCode: "INTERNAL_ERROR" }),
     ]);
-    const client = monidFor(
+    const client = createMonidClient(
       { creatorId, apiKey: FAKE_KEY },
       { db, fetch, now: clock.now, sleep: clock.sleep },
     );
@@ -407,7 +407,7 @@ describe.skipIf(!url)("monidFor with Postgres", () => {
 
   it("rejects a malformed handle without calling Monid", async () => {
     const { fetch, calls } = scriptedFetch([json(200, {})]);
-    const client = monidFor({ creatorId, apiKey: FAKE_KEY }, { db, fetch });
+    const client = createMonidClient({ creatorId, apiKey: FAKE_KEY }, { db, fetch });
     const res = await client.userPosts("x", "not a handle!");
     expect(res.posts).toEqual([]);
     expect(res.warning).toMatch(/^x: that handle doesn't look right/);

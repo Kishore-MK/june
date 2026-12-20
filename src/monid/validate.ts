@@ -1,5 +1,6 @@
 /**
- * validateMonidKey: proves a pasted key works without spending credit.
+ * checkMonidKey (behind validateMonidKey): proves a pasted key works without spending credit.
+ * The sign-in page shows `reason` to the creator, so reasons are short and non-technical.
  *
  * Uses GET /v1/auth/whoami (https://monid.ai/openapi.json): it needs no scope, returns the key's
  * `credential.scopes`, and is not billed. June needs runs:create (POST /v1/run) and runs:get
@@ -9,12 +10,12 @@ import { isRecord } from "./normalize";
 import { type FetchLike, MONID_API } from "./run";
 
 export const KEY_REASONS = {
-  invalid: "That key didn't work. Copy it again from app.monid.ai",
-  noRunScope: "That key can't run endpoints (missing runs:create scope)",
-  noGetScope: "That key can't read run results (missing runs:get scope)",
-  noWorkspace: "That key isn't linked to a Monid workspace. Make a new key at app.monid.ai",
-  busy: "Monid is busy right now. Try again in a minute",
-  unreachable: "Couldn't reach Monid to check the key. Try again in a moment",
+  invalid: "That key didn't work. Copy it again from app.monid.ai.",
+  /** Missing runs:create or runs:get (June starts runs and reads their results). */
+  noRunAccess: "That key can't fetch data. Make a new key with full access at app.monid.ai.",
+  noWorkspace: "That key isn't linked to a Monid account. Make a new key at app.monid.ai.",
+  busy: "Monid is busy right now. Try again in a minute.",
+  unreachable: "We couldn't reach Monid. Try again in a moment.",
 } as const;
 
 export interface ValidateDeps {
@@ -30,8 +31,8 @@ function hasScope(scopes: unknown[], scope: string): boolean {
   return scopes.includes("*") || scopes.includes(`${resource}:*`) || scopes.includes(scope);
 }
 
-/** Checks a pasted key with a free call. Used by the sign-in page before we store anything. */
-export async function validateMonidKey(
+/** validateMonidKey's implementation, with injectable fetch and clock (tests use this directly). */
+export async function checkMonidKey(
   apiKey: string,
   deps: ValidateDeps = {},
 ): Promise<{ ok: true } | { ok: false; reason: string }> {
@@ -70,7 +71,8 @@ export async function validateMonidKey(
     }
   }
   const scopes = Array.isArray(cred.scopes) ? cred.scopes : [];
-  if (!hasScope(scopes, "runs:create")) return { ok: false, reason: KEY_REASONS.noRunScope };
-  if (!hasScope(scopes, "runs:get")) return { ok: false, reason: KEY_REASONS.noGetScope };
+  if (!hasScope(scopes, "runs:create") || !hasScope(scopes, "runs:get")) {
+    return { ok: false, reason: KEY_REASONS.noRunAccess };
+  }
   return { ok: true };
 }

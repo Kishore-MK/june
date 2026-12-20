@@ -1,5 +1,5 @@
 /**
- * monidFor(ctx): the creator's Monid client. Cache first, then each endpoint in the chain with
+ * createMonidClient (behind monidFor): the creator's Monid client. Cache first, then each endpoint in the chain with
  * fallbacks, one ledger row per attempt, and an upsert of the creator's own posts.
  */
 import { createHash } from "node:crypto";
@@ -107,7 +107,8 @@ function joinWarnings(list: (string | undefined)[]): string | undefined {
   return uniq.length ? uniq.join("; ").slice(0, 300) : undefined;
 }
 
-export function monidFor(ctx: MonidCtx, deps: MonidDeps = {}): MonidClient {
+/** monidFor's implementation, with injectable db, fetch and clock (tests use this directly). */
+export function createMonidClient(ctx: MonidCtx, deps: MonidDeps = {}): MonidClient {
   const now = deps.now ?? Date.now;
   const budget = deps.deadlineMs ?? DEFAULT_DEADLINE_MS;
   const getDb = () => deps.db ?? defaultDb();
