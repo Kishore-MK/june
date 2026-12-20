@@ -365,16 +365,18 @@ function PostCardView(props: {
   }, [state.killed]);
 
   const tweak = (how: TweakHow) => fire("Tweak", { draftId: props.draftId, how });
-  const tabButton = (id: "x" | "ig", label: string, icon: ReactNode) => (
+  // The X logo already is the letter, so that tab shows the logo alone (named for screen readers).
+  const tabButton = (id: "x" | "ig", label: string, icon: ReactNode, showLabel = true) => (
     <button
       type="button"
       role="tab"
       aria-selected={tab === id}
-      className={cx("jn-tab", tab === id && "is-on")}
+      aria-label={showLabel ? undefined : label}
+      className={cx("jn-tab", tab === id && "is-on", !showLabel && "jn-tab--icon")}
       onClick={() => setTab(id)}
     >
       {icon}
-      {label}
+      {showLabel && label}
     </button>
   );
 
@@ -388,7 +390,7 @@ function PostCardView(props: {
     >
       <div className="jn-idea__top">
         <div className="jn-tabs" role="tablist" aria-label="Platform">
-          {tabButton("x", "X", <XLogo width={13} height={13} />)}
+          {tabButton("x", "X", <XLogo width={15} height={15} />, false)}
           {tabButton("ig", "Instagram", <InstagramLogo width={14} height={14} />)}
         </div>
         <VibeView score={props.score} />

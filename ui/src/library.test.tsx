@@ -65,7 +65,7 @@ describe("June component library", () => {
     expect(html).toContain('aria-label="Hot pick: score 8 out of 10"');
     expect(html).toMatch(/Post on <svg/);
     expect(html).toMatch(/🌶️ Spicier[\s\S]*✂️ Shorter[\s\S]*👋 Skip/);
-    expect(html).toMatch(/role="tab"[^>]*>.*X<\/button>/);
+    expect(html).toMatch(/role="tab"[^>]*aria-label="X"/); // logo-only tab, named for screen readers
     expect(html).toMatch(/role="tab"[^>]*>.*Instagram<\/button>/);
     // The idea sits in a deck (one card: no dots or arrows).
     expect(html).toContain('aria-roledescription="carousel"');

@@ -410,6 +410,12 @@ h2 {
   transition: color 240ms var(--jn-ease);
 }
 
+.jn-tab--icon {
+  justify-content: center;
+  min-width: 44px;
+  padding: 0 14px;
+}
+
 .jn-tab::before {
   content: "";
   position: absolute;
