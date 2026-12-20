@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Run any command inside the project's Node container. Never run node/npm on the host.
+# Usage: scripts/dc npm ci | scripts/dc npm test | scripts/dc npx drizzle-kit migrate
+# Env: JUNE_DB (database name, default "june"), PORT_PUBLISH (e.g. 3000 to publish dev server on 127.0.0.1).
+set -euo pipefail
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+db="${JUNE_DB:-june}"
+publish=()
+if [[ -n "${PORT_PUBLISH:-}" ]]; then publish=(-p "127.0.0.1:${PORT_PUBLISH}:3000"); fi
+envfile=()
+if [[ -f "$root/.env.local" ]]; then envfile=(--env-file "$root/.env.local"); fi
+exec docker run --rm -i $( [[ -t 0 ]] && echo -t ) \
+  -v "$root":/app -w /app \
+  --add-host=host.docker.internal:host-gateway \
+  -e DATABASE_URL="postgres://june:june@host.docker.internal:5433/${db}" \
+  -e NEXT_TELEMETRY_DISABLED=1 -e NPM_CONFIG_UPDATE_NOTIFIER=false \
+  ${envfile[@]+"${envfile[@]}"} ${publish[@]+"${publish[@]}"} \
+  node:22-bookworm-slim "$@"
