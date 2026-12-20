@@ -1,0 +1,43 @@
+{
+  "_source": "Shape from crawl4ai.com/tools/x-user-tweets (envelope tool/request_id/took_ms/usage/rows, row fields) and the Monid card summary. Values are invented; not a captured response.",
+  "tool": "x-user-tweets",
+  "request_id": "req_0000",
+  "took_ms": 1470,
+  "usage": { "credits": 2 },
+  "rows": [
+    {
+      "author": "June Demo",
+      "conversation_id": "1900000000000000010",
+      "created": "2026-12-07T20:31:23Z",
+      "id": "1900000000000000010",
+      "in_reply_to_id": null,
+      "in_reply_to_user": null,
+      "is_quote": false,
+      "is_reply": false,
+      "is_retweet": false,
+      "likes": 327,
+      "quotes": 9,
+      "replies": 60,
+      "retweets": 70,
+      "text": "Seven drafts, one keeper. Here is the keeper.",
+      "url": "https://x.com/june_demo/status/1900000000000000010"
+    },
+    {
+      "author": "June Demo",
+      "conversation_id": "1900000000000000011",
+      "created": "2026-12-06T09:00:00Z",
+      "id": "1900000000000000011",
+      "in_reply_to_id": null,
+      "in_reply_to_user": null,
+      "is_quote": false,
+      "is_reply": false,
+      "is_retweet": true,
+      "likes": 0,
+      "quotes": 0,
+      "replies": 0,
+      "retweets": 15,
+      "text": "RT @someone_else: reposted",
+      "url": "https://x.com/june_demo/status/1900000000000000011"
+    }
+  ]
+}

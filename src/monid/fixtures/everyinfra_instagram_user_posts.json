@@ -1,0 +1,44 @@
+{
+  "_source": "Shape from everyinfra.com/en/instagram-api/user_posts (envelope with results[]; post_id shortcode; media_type video|image; product_type clips|carousel_container; null counts mean not disclosed). Values are invented; not a captured response. UNVERIFIED: whether Monid returns this envelope as output.",
+  "id": "req_0000",
+  "platform": "instagram",
+  "action": "user_posts",
+  "results": [
+    {
+      "post_id": "DemoReel101",
+      "url": "https://www.instagram.com/reel/DemoReel101/",
+      "text": "Behind the scenes",
+      "media_type": "video",
+      "product_type": "clips",
+      "like_count": 95068,
+      "comment_count": 1335,
+      "view_count": 3956303,
+      "share_count": 210,
+      "author_username": "june_demo",
+      "author_name": "June Demo",
+      "posted_at": "2026-11-07T18:35:41+00:00",
+      "id": "3500000000000000101",
+      "platform": "instagram"
+    },
+    {
+      "post_id": "DemoCarousel102",
+      "url": "https://www.instagram.com/p/DemoCarousel102/",
+      "text": "Three looks, one jacket",
+      "media_type": "image",
+      "product_type": "carousel_container",
+      "like_count": 5000,
+      "comment_count": 120,
+      "view_count": null,
+      "share_count": null,
+      "author_username": "june_demo",
+      "posted_at": "2026-11-05T12:00:00+00:00",
+      "id": "3500000000000000102",
+      "platform": "instagram"
+    }
+  ],
+  "next_page_token": "tok_0001",
+  "pagination": { "stop_reason": "depth_limit" },
+  "count": 2,
+  "billing": {},
+  "quota": {}
+}

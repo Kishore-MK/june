@@ -1,0 +1,38 @@
+{
+  "_source": "Shape from AnyAPI's schema (x-twitter/search.md) and the Monid card summary 'Returns output.data.items[]'. Values are invented; not a captured response.",
+  "found": true,
+  "data": {
+    "nextCursor": "cursor_0001",
+    "items": [
+      {
+        "id": "1900000000000000020",
+        "text": "AI agents that ship small, boring wins beat demos",
+        "createdUtc": 1797686000,
+        "likeCount": 2605,
+        "replyCount": 131,
+        "retweetCount": 217,
+        "quoteCount": 12,
+        "viewCount": 383868,
+        "bookmarkCount": 400,
+        "url": "https://x.com/creator_one/status/1900000000000000020",
+        "authorUsername": "creator_one",
+        "authorName": "Creator One",
+        "authorFollowers": 50000,
+        "isReply": false,
+        "lang": "en"
+      },
+      {
+        "id": "1900000000000000021",
+        "text": "Thread: 5 agent patterns I use daily",
+        "createdUtc": 1797586000,
+        "likeCount": 880,
+        "replyCount": 40,
+        "retweetCount": 90,
+        "quoteCount": 3,
+        "viewCount": null,
+        "authorUsername": "creator_two",
+        "isReply": false
+      }
+    ]
+  }
+}

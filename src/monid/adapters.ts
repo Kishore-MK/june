@@ -1,0 +1,441 @@
+/**
+ * Endpoint adapters: what June sends to each Monid endpoint and how its output becomes `Post[]`.
+ * Each chain is primary → fallback (plans/06-monid.md).
+ *
+ * Sources and verification status (see the PR's "Verified vs unverified endpoint shapes"):
+ * - Provider/endpoint names, method (all POST), price and output field lists: Monid's public cards,
+ *   https://api.monid.ai/public/v1/providers/{provider}/endpoints/{endpoint} (fetched 2026-12-20).
+ * - Input names: the cards carry no input schema (that needs `POST /v1/inspect` with a key), so they
+ *   come from the vendors' own docs, or from a sibling Monid card (marked UNVERIFIED below).
+ * - No shape here has been checked against a real Monid response yet: no MONID_API_KEY was
+ *   available. The readers accept a few envelopes, and anything unrecognized falls back.
+ */
+import type { Post } from "@/core/contracts";
+import {
+  dedupe,
+  igKind,
+  igPostUrl,
+  igShortcode,
+  isRecord,
+  rowsAt,
+  safeUrl,
+  str,
+  toIso,
+  toPost,
+  xKind,
+  xPostUrl,
+} from "./normalize";
+
+export type Normalized =
+  | { status: "ok"; posts: Post[] }
+  /** The account does not exist, is private or is suspended. */
+  | { status: "not_found" }
+  /** The output did not match any shape we know: try the next endpoint. */
+  | { status: "unrecognized" };
+
+export interface EndpointSpec<A> {
+  provider: string;
+  endpoint: string;
+  /** USD cap sent as `maxCost`. */
+  maxCost: number;
+  /** Listed price, for cost estimates and docs. */
+  price: string;
+  /** Sent as `input.body` (every endpoint here is `method: POST` on its card). */
+  body(args: A): Record<string, unknown>;
+  normalize(output: unknown, args: A): Normalized;
+}
+
+export interface UserArgs {
+  /** Normalized handle (no @, lowercase). */
+  handle: string;
+  limit: number;
+}
+
+export interface TopicArgs {
+  /** X: a search query built from a keyword. Instagram: a hashtag without '#'. */
+  topic: string;
+}
+
+/** Result caps that keep a cold "what should I post" session at about $0.01. */
+export const LIMITS = {
+  /** crawl4ai /x/user-tweets: per call; `limit` default 20, max 100. */
+  xUserPostsFallback: 40,
+  /** sft /free/instagram/posts: free; `limit` default 12, max 36. */
+  igUserPostsFree: 36,
+  /** everyinfra /instagram/user_posts: billed per result. */
+  igUserPostsPaid: 12,
+  /** everyinfra /twitter/search: billed per result. */
+  xSearchPaid: 10,
+  /** everyinfra /instagram/hashtag: billed per result. */
+  igHashtagPaid: 8,
+  /** Topics searched per trends() call (keywords on X, hashtags on Instagram). */
+  topics: 2,
+} as const;
+
+function ok(posts: (Post | null)[]): Normalized {
+  return { status: "ok", posts: dedupe(posts.filter((p): p is Post => p !== null)) };
+}
+
+// AnyAPI wraps every answer as { found, reason?, data } (getanyapi.com/docs/api-reference/*):
+// `found: false` is a successful, unbilled "nothing there" answer.
+function anyapiRows(output: unknown, key: string): unknown[] | "not_found" | null {
+  if (isRecord(output) && output.found === false) return "not_found";
+  return rowsAt(output, [["data", key], [key]]);
+}
+
+// ---------- X: the creator's posts ----------
+
+function fromAnyapiTweet(t: unknown, handle: string): Post | null {
+  if (!isRecord(t)) return null;
+  const id = str(t.id);
+  const text = str(t.text);
+  const author = str(t.authorHandle) || handle;
+  return toPost({
+    platform: "x",
+    id,
+    url: safeUrl(t.url) ?? (id ? xPostUrl(author, id) : null),
+    author,
+    text,
+    postedAt: toIso(t.createdUtc),
+    kind: xKind({ text, isReply: t.isReply, retweeted: t.retweetedPost }),
+    likes: t.likes,
+    comments: t.replies,
+    shares: (Number(t.retweets) || 0) + (Number(t.quotes) || 0),
+    views: t.views,
+  });
+}
+
+/**
+ * anyapi /twitter.user_posts — $0.0003/call (default route), one page of about 20 posts.
+ * Input `{ handle }`: AnyAPI's schema (getanyapi.com/docs/api-reference/x-twitter/user-posts.md,
+ * required `handle`, alias `username`). Output `output.data.tweets[]`: Monid card summary + AnyAPI
+ * schema (createdUtc = epoch seconds).
+ */
+export const anyapiUserPosts: EndpointSpec<UserArgs> = {
+  provider: "anyapi",
+  endpoint: "/twitter.user_posts",
+  maxCost: 0.001,
+  price: "$0.0003 per call",
+  body: ({ handle }) => ({ handle }),
+  normalize(output, { handle }) {
+    const rows = anyapiRows(output, "tweets");
+    if (rows === "not_found") return { status: "not_found" };
+    if (!rows) return { status: "unrecognized" };
+    return ok(rows.map((t) => fromAnyapiTweet(t, handle)));
+  },
+};
+
+/**
+ * crawl4ai /x/user-tweets — $0.00013/call, no views.
+ * Input `{ username, limit }`: crawl4ai.com/tools/x-user-tweets (username required, limit 20/100).
+ * Output `rows[]` with id, url, text, likes, retweets, replies, quotes, created (ISO), is_retweet,
+ * is_reply, author (display name): crawl4ai docs + Monid card summary.
+ */
+export const crawl4aiUserTweets: EndpointSpec<UserArgs> = {
+  provider: "crawl4ai",
+  endpoint: "/x/user-tweets",
+  maxCost: 0.0005,
+  price: "$0.00013 per call",
+  body: ({ handle, limit }) => ({
+    username: handle,
+    limit: Math.min(limit, LIMITS.xUserPostsFallback),
+  }),
+  normalize(output, { handle }) {
+    const rows = rowsAt(output, [["rows"], ["data", "rows"], ["data"], []]);
+    if (!rows) return { status: "unrecognized" };
+    return ok(
+      rows.map((r) => {
+        if (!isRecord(r)) return null;
+        const id = str(r.id);
+        const text = str(r.text);
+        return toPost({
+          platform: "x",
+          id,
+          url: safeUrl(r.url) ?? (id ? xPostUrl(handle, id) : null),
+          author: handle,
+          text,
+          postedAt: toIso(r.created),
+          kind: xKind({ text, isRetweet: r.is_retweet, isReply: r.is_reply }),
+          likes: r.likes,
+          comments: r.replies,
+          shares: (Number(r.retweets) || 0) + (Number(r.quotes) || 0),
+          views: null,
+        });
+      }),
+    );
+  },
+};
+
+// ---------- X: niche search ----------
+
+/**
+ * anyapi /twitter.search — $0.0004/call, one native page of about 20 tweets.
+ * Input `{ query, queryType }`: AnyAPI schema (x-twitter/search.md; query required, queryType
+ * Latest|Top|Photos|Videos). Output `output.data.items[]` with likeCount, replyCount, retweetCount,
+ * quoteCount, viewCount, createdUtc, authorUsername: Monid card summary.
+ */
+export const anyapiSearch: EndpointSpec<TopicArgs> = {
+  provider: "anyapi",
+  endpoint: "/twitter.search",
+  maxCost: 0.001,
+  price: "$0.0004 per call",
+  body: ({ topic }) => ({ query: topic, queryType: "Top" }),
+  normalize(output) {
+    const rows = anyapiRows(output, "items");
+    if (rows === "not_found") return { status: "ok", posts: [] };
+    if (!rows) return { status: "unrecognized" };
+    return ok(
+      rows.map((t) => {
+        if (!isRecord(t)) return null;
+        const id = str(t.id);
+        const text = str(t.text);
+        const author = str(t.authorUsername);
+        return toPost({
+          platform: "x",
+          id,
+          url: safeUrl(t.url) ?? (id ? xPostUrl(author, id) : null),
+          author,
+          text,
+          postedAt: toIso(t.createdUtc),
+          kind: xKind({ text, isReply: t.isReply, retweeted: t.retweetedPost }),
+          likes: t.likeCount,
+          comments: t.replyCount,
+          shares: (Number(t.retweetCount) || 0) + (Number(t.quoteCount) || 0),
+          views: t.viewCount,
+        });
+      }),
+    );
+  },
+};
+
+/**
+ * everyinfra /twitter/search — $0.000792/result, capped at 10.
+ * Input `{ keyword, limit }`: everyinfra.com/en/twitter-api/search (keyword required); `limit` from
+ * the Monid card ("Supports page_token, sort, limit"). Output `results[]` with like_count,
+ * retweet_count, reply_count, quote_count, view_count, posted_at (ISO, or X's legacy string):
+ * everyinfra docs. UNVERIFIED: whether Monid's `output` is everyinfra's envelope or the bare list.
+ */
+export const everyinfraSearch: EndpointSpec<TopicArgs> = {
+  provider: "everyinfra",
+  endpoint: "/twitter/search",
+  maxCost: 0.008,
+  price: "$0.000792 per result",
+  body: ({ topic }) => ({ keyword: topic, limit: LIMITS.xSearchPaid }),
+  normalize(output) {
+    const rows = rowsAt(output, [["results"], ["data", "results"], ["data"], []]);
+    if (!rows) return { status: "unrecognized" };
+    return ok(
+      rows.map((t) => {
+        if (!isRecord(t)) return null;
+        const id = str(t.id);
+        const text = str(t.text);
+        const author = str(t.author_username);
+        return toPost({
+          platform: "x",
+          id,
+          url: safeUrl(t.url) ?? (id ? xPostUrl(author, id) : null),
+          author,
+          text,
+          postedAt: toIso(t.posted_at),
+          kind: xKind({ text, isRetweet: t.is_repost, isReply: t.is_reply }),
+          likes: t.like_count,
+          comments: t.reply_count,
+          shares: (Number(t.retweet_count) || 0) + (Number(t.quote_count) || 0),
+          views: t.view_count,
+        });
+      }),
+    );
+  },
+};
+
+// ---------- Instagram: the creator's posts ----------
+
+function igId(r: Record<string, unknown>, ...idKeys: string[]): string {
+  const fromUrl = igShortcode(r.url);
+  if (fromUrl) return fromUrl;
+  for (const k of idKeys) {
+    const v = str(r[k]);
+    if (v) return v;
+  }
+  return "";
+}
+
+/**
+ * sft /free/instagram/posts — free (shared 50/hour, 200/day per workspace), about a minute per call.
+ * UNVERIFIED input `{ handle, limit }`: the card documents `limit` (12 default, 36 max); `handle` is
+ * the name the sibling card sft /free/instagram/reels uses ("pass nextCursor as cursor with the same
+ * handle"). A wrong name fails Monid's input validation (400, not charged) and falls back.
+ * Output fields id, url, author, text, mediaType, likes, comments, views, postedAt: card summary.
+ * UNVERIFIED envelope (array, posts[], data[] or results[] are all accepted).
+ */
+export const sftPosts: EndpointSpec<UserArgs> = {
+  provider: "sft",
+  endpoint: "/free/instagram/posts",
+  maxCost: 0,
+  price: "free",
+  body: ({ handle, limit }) => ({ handle, limit: Math.min(limit, LIMITS.igUserPostsFree) }),
+  normalize(output, { handle }) {
+    const rows = rowsAt(output, [
+      ["posts"],
+      ["data", "posts"],
+      ["data"],
+      ["results"],
+      ["items"],
+      [],
+    ]);
+    if (!rows) return { status: "unrecognized" };
+    return ok(
+      rows.map((r) => {
+        if (!isRecord(r)) return null;
+        const id = igId(r, "shortcode", "id");
+        return toPost({
+          platform: "instagram",
+          id,
+          url: safeUrl(r.url) ?? (id ? igPostUrl(id) : null),
+          author: str(r.author) || handle,
+          text: str(r.text),
+          postedAt: toIso(r.postedAt),
+          kind: igKind(r.mediaType, r.productType),
+          likes: r.likes,
+          comments: r.comments,
+          shares: r.shares,
+          views: r.views,
+        });
+      }),
+    );
+  },
+};
+
+function fromEveryinfraIg(r: unknown, fallbackAuthor: string): Post | null {
+  if (!isRecord(r)) return null;
+  const id = igId(r, "post_id", "id");
+  return toPost({
+    platform: "instagram",
+    id,
+    url: safeUrl(r.url) ?? (id ? igPostUrl(id) : null),
+    author: str(r.author_username) || fallbackAuthor,
+    text: str(r.text),
+    postedAt: toIso(r.posted_at),
+    kind: igKind(r.media_type, r.product_type),
+    likes: r.like_count,
+    comments: r.comment_count,
+    shares: r.share_count,
+    views: r.view_count ?? r.play_count,
+  });
+}
+
+/**
+ * everyinfra /instagram/user_posts — $0.000556/result, capped at 12.
+ * Input `{ username, limit }`: everyinfra.com/en/instagram-api/user_posts (username required);
+ * `limit` from the Monid card ("Supports page_token, limit"). Output `results[]` with post_id
+ * (shortcode), media_type (video|image), product_type (clips|carousel_container|feed), like_count,
+ * comment_count, view_count, share_count, posted_at (ISO): everyinfra docs.
+ */
+export const everyinfraUserPosts: EndpointSpec<UserArgs> = {
+  provider: "everyinfra",
+  endpoint: "/instagram/user_posts",
+  maxCost: 0.0067,
+  price: "$0.000556 per result",
+  body: ({ handle, limit }) => ({
+    username: handle,
+    limit: Math.min(limit, LIMITS.igUserPostsPaid),
+  }),
+  normalize(output, { handle }) {
+    const rows = rowsAt(output, [["results"], ["data", "results"], ["data"], []]);
+    if (!rows) return { status: "unrecognized" };
+    return ok(rows.map((r) => fromEveryinfraIg(r, handle)));
+  },
+};
+
+// ---------- Instagram: hashtags ----------
+
+/**
+ * everyinfra /instagram/hashtag — $0.000556/result, capped at 8 reels per hashtag.
+ * Input `{ hashtag, results_type: "reels", limit }`: everyinfra.com/en/instagram-api/hashtag
+ * (hashtag without '#', results_type reel|reels) + Monid card ("Supports results_type, limit").
+ */
+export const everyinfraHashtag: EndpointSpec<TopicArgs> = {
+  provider: "everyinfra",
+  endpoint: "/instagram/hashtag",
+  maxCost: 0.0045,
+  price: "$0.000556 per result",
+  body: ({ topic }) => ({ hashtag: topic, results_type: "reels", limit: LIMITS.igHashtagPaid }),
+  normalize(output) {
+    const rows = rowsAt(output, [["results"], ["data", "results"], ["data"], []]);
+    if (!rows) return { status: "unrecognized" };
+    return ok(rows.map((r) => fromEveryinfraIg(r, "")));
+  },
+};
+
+/**
+ * anyapi /instagram.hashtag_top_posts — $0.00188/call (default route).
+ * Input `{ hashtag }`: AnyAPI schema (instagram/hashtag-top-posts.md, hashtag without '#').
+ * Output `output.data.posts[]` with shortcode, url, caption, likes, comments, reshares, views,
+ * createdUtc (epoch s), productType, username: Monid card summary + AnyAPI schema.
+ */
+export const anyapiHashtagTop: EndpointSpec<TopicArgs> = {
+  provider: "anyapi",
+  endpoint: "/instagram.hashtag_top_posts",
+  maxCost: 0.002,
+  price: "$0.00188 per call",
+  body: ({ topic }) => ({ hashtag: topic }),
+  normalize(output) {
+    const rows = anyapiRows(output, "posts");
+    if (rows === "not_found") return { status: "ok", posts: [] };
+    if (!rows) return { status: "unrecognized" };
+    return ok(
+      rows.map((r) => {
+        if (!isRecord(r)) return null;
+        const id = igId(r, "shortcode", "id");
+        return toPost({
+          platform: "instagram",
+          id,
+          url: safeUrl(r.url) ?? (id ? igPostUrl(id) : null),
+          author: str(r.username),
+          text: str(r.caption),
+          postedAt: toIso(r.createdUtc),
+          kind: igKind(null, r.productType),
+          likes: r.likes,
+          comments: r.comments,
+          shares: r.reshares,
+          views: r.views,
+        });
+      }),
+    );
+  },
+};
+
+export const X_USER_POSTS = [anyapiUserPosts, crawl4aiUserTweets];
+export const X_SEARCH = [anyapiSearch, everyinfraSearch];
+export const IG_USER_POSTS = [sftPosts, everyinfraUserPosts];
+export const IG_HASHTAG = [everyinfraHashtag, anyapiHashtagTop];
+
+/**
+ * X search query for a niche keyword: popular, original posts from the last 7 days.
+ * Operators come from the anyapi /twitter.search card (min_faves:, -filter:, since_time: in epoch
+ * seconds). since_time is floored to the UTC day so the cache key is stable for a day.
+ */
+export function xTrendQuery(keyword: string, nowMs: number): string {
+  const day = 86_400_000;
+  const since = Math.floor((Math.floor(nowMs / day) * day - 7 * day) / 1000);
+  return `${keyword} min_faves:20 -filter:replies -filter:retweets since_time:${since}`;
+}
+
+/** Strips search operators and odd characters from a model-supplied keyword. */
+export function cleanKeyword(s: string): string {
+  return s
+    .replace(/[^\p{L}\p{N}\s#_'-]/gu, " ")
+    .replace(/(^|\s)-+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 60);
+}
+
+/** Hashtag without '#', letters, numbers and underscore only. */
+export function cleanHashtag(s: string): string {
+  return s
+    .replace(/^#+/, "")
+    .replace(/[^\p{L}\p{N}_]/gu, "")
+    .toLowerCase()
+    .slice(0, 60);
+}
