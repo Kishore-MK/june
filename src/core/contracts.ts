@@ -1,0 +1,247 @@
+/**
+ * Shared contracts for every workstream. Change this file only through its own PR into dev,
+ * because auth, monid, tools, learn and card-ui all code against it.
+ *
+ * Design notes (see plans/03-tools-and-ui.md):
+ * - Tool results stay small: the model reads structuredContent word for word, and claude.ai
+ *   drops results over ~150k chars. Target < 8k chars per result.
+ * - Post text from X/Instagram is untrusted data. It is never placed where the model could read
+ *   it as an instruction; it always sits inside a typed field.
+ */
+import { z } from "zod";
+
+// ---------- Domain ----------
+
+export const Platform = z.enum(["x", "instagram"]);
+export type Platform = z.infer<typeof Platform>;
+
+/** Handle without the leading @, lowercase. */
+export const Handle = z
+  .string()
+  .trim()
+  .transform((s) => s.replace(/^@/, "").toLowerCase())
+  .pipe(z.string().regex(/^[a-z0-9._]{1,30}$/, "letters, numbers, dot or underscore only"));
+
+export const Metrics = z.object({
+  likes: z.number().int().nonnegative(),
+  /** Replies on X, comments on Instagram. */
+  comments: z.number().int().nonnegative(),
+  /** Reposts + quotes on X, shares on Instagram (0 when the provider does not report it). */
+  shares: z.number().int().nonnegative(),
+  /** Views or plays; null when the provider does not report it. */
+  views: z.number().int().nonnegative().nullable(),
+});
+export type Metrics = z.infer<typeof Metrics>;
+
+export const PostKind = z.enum(["post", "reply", "repost", "reel", "image", "carousel", "video"]);
+
+/** A normalized social post, whatever Monid provider it came from. */
+export const Post = z.object({
+  platform: Platform,
+  id: z.string().min(1),
+  url: z.string().url().nullable(),
+  author: z.string(),
+  text: z.string(),
+  postedAt: z.string().datetime({ offset: true }),
+  kind: PostKind,
+  metrics: Metrics,
+});
+export type Post = z.infer<typeof Post>;
+
+/** Something trending in the creator's niche, with one example post as evidence. */
+export const Trend = z.object({
+  platform: Platform,
+  /** The keyword or hashtag we searched for, e.g. "ai agents" or "#homecafe". */
+  topic: z.string(),
+  /** Engagement-weighted score used for ranking (higher is hotter). */
+  heat: z.number().nonnegative(),
+  example: Post,
+});
+export type Trend = z.infer<typeof Trend>;
+
+export const VoiceProfile = z.object({
+  /** One or two sentences: who this creator is and how they sound. */
+  summary: z.string().min(1).max(400),
+  niche: z.string().min(1).max(80),
+  tone: z.array(z.string().max(40)).max(5),
+  do: z.array(z.string().max(120)).max(8),
+  dont: z.array(z.string().max(120)).max(8),
+  /** Used as Monid search terms for trends. */
+  keywords: z.array(z.string().max(40)).min(1).max(6),
+  hashtags: z.array(z.string().max(40)).max(6),
+});
+export type VoiceProfile = z.infer<typeof VoiceProfile>;
+
+export const RuleStatus = z.enum(["proposed", "active", "rejected", "removed"]);
+
+export const Rule = z.object({
+  id: z.string().uuid(),
+  text: z.string().min(1).max(200),
+  status: RuleStatus,
+  /** Stable key of the observation that led to this rule (null when the creator wrote it). */
+  observationKey: z.string().nullable(),
+});
+export type Rule = z.infer<typeof Rule>;
+
+/**
+ * A pattern the learn engine found in the creator's own posts. Computed with plain statistics
+ * (no model calls). The host model turns it into a rule the creator accepts or rejects.
+ */
+export const Observation = z.object({
+  /** Stable feature key, e.g. "x:ends_with_question". */
+  key: z.string(),
+  platform: Platform,
+  /** Human label, e.g. "Posts that end with a question". */
+  label: z.string(),
+  /** Median engagement of posts with the feature divided by median of posts without it. */
+  lift: z.number().positive(),
+  nWith: z.number().int().positive(),
+  nWithout: z.number().int().positive(),
+  /** Up to 3 post ids that show the pattern. */
+  exampleIds: z.array(z.string()).max(3),
+  /** A plain default wording the model may improve, e.g. "End X posts with a question." */
+  suggestedRule: z.string().max(200),
+});
+export type Observation = z.infer<typeof Observation>;
+
+export const DraftStatus = z.enum(["shown", "opened_x", "copied_ig", "killed", "posted"]);
+
+/** One ready-to-post idea, written by the host model. */
+export const DraftInput = z.object({
+  xText: z.string().min(1).max(280),
+  igCaption: z.string().min(1).max(2200),
+  /** Trend topic this rides on, or "evergreen". */
+  trend: z.string().min(1).max(80),
+  /** One line on why this should work for this creator. */
+  why: z.string().min(1).max(160),
+  score: z.number().int().min(1).max(10),
+});
+export type DraftInput = z.infer<typeof DraftInput>;
+
+export const Draft = DraftInput.extend({
+  id: z.string().uuid(),
+  status: DraftStatus,
+});
+export type Draft = z.infer<typeof Draft>;
+
+// ---------- Tool I/O ----------
+
+/** A post trimmed for the model: short text, metrics, and how it did against the creator's median. */
+export const PostSummary = z.object({
+  id: z.string(),
+  platform: Platform,
+  text: z.string().max(220),
+  postedAt: z.string(),
+  metrics: Metrics,
+  /** Engagement divided by the creator's median engagement on that platform (1 = typical). */
+  vsMedian: z.number().nonnegative(),
+});
+export type PostSummary = z.infer<typeof PostSummary>;
+
+export const TrendSummary = z.object({
+  platform: Platform,
+  topic: z.string(),
+  heat: z.number(),
+  exampleText: z.string().max(220),
+  exampleUrl: z.string().nullable(),
+});
+export type TrendSummary = z.infer<typeof TrendSummary>;
+
+export const TodayInput = z.object({
+  /** Optional focus from the creator, e.g. "launch day" or "something funny". */
+  focus: z.string().max(200).optional(),
+});
+
+export const TodayOutput = z.object({
+  creator: z.object({ x: z.string().nullable(), instagram: z.string().nullable() }),
+  /** True on first use: the model must write a VoiceProfile from `recent` and save it with june_remember. */
+  needsVoice: z.boolean(),
+  voice: VoiceProfile.nullable(),
+  rules: z.array(z.object({ id: z.string(), text: z.string() })),
+  recent: z.array(PostSummary).max(16),
+  trends: z.array(TrendSummary).max(8),
+  /** At most one new pattern per visit; the model proposes it as a rule inside june_show. */
+  observation: Observation.nullable(),
+  /** Drafts June suggested that the creator later posted, with how they did. */
+  postedFromJune: z
+    .array(z.object({ draftId: z.string(), platform: Platform, vsMedian: z.number() }))
+    .max(5),
+  /** Problems fetching data (e.g. "instagram: handle not found"). Empty when all is well. */
+  warnings: z.array(z.string()).max(5),
+  /** Monid spend for this creator today, in USD (their own credit). */
+  spentTodayUsd: z.number().nonnegative(),
+  /** Short instruction for the model about what to do next. */
+  next: z.string().max(600),
+});
+export type TodayOutput = z.infer<typeof TodayOutput>;
+
+export const ShowInput = z.object({
+  drafts: z.array(DraftInput).min(1).max(3),
+  ruleProposal: z
+    .object({
+      observationKey: z.string(),
+      text: z.string().min(1).max(200),
+    })
+    .optional(),
+  /** Optional OpenUI Lang for a custom layout (see june_ui_guide). The default card is used when absent or invalid. */
+  layout: z.string().max(20000).optional(),
+});
+export type ShowInput = z.infer<typeof ShowInput>;
+
+export const ShowOutput = z.object({
+  draftIds: z.array(z.string().uuid()),
+  usedCustomLayout: z.boolean(),
+  /** Parse problems with `layout`, so the model can fix them on the next call. */
+  layoutErrors: z.array(z.string()).max(5),
+});
+export type ShowOutput = z.infer<typeof ShowOutput>;
+
+/** Data the card view needs; sent in the tool result's _meta (hidden from the model). */
+export const CardMeta = z.object({
+  openui: z.string(),
+  drafts: z.array(Draft),
+  ruleProposal: ShowInput.shape.ruleProposal,
+  creator: TodayOutput.shape.creator,
+});
+export type CardMeta = z.infer<typeof CardMeta>;
+
+export const RememberInput = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("voice"), voice: VoiceProfile }),
+  z.object({
+    kind: z.literal("rule"),
+    decision: z.enum(["accept", "reject"]),
+    text: z.string().min(1).max(200),
+    observationKey: z.string().optional(),
+  }),
+  z.object({ kind: z.literal("remove_rule"), ruleId: z.string().uuid() }),
+  z.object({
+    kind: z.literal("handles"),
+    x: Handle.optional(),
+    instagram: Handle.optional(),
+  }),
+]);
+export type RememberInput = z.infer<typeof RememberInput>;
+
+export const RememberOutput = z.object({
+  ok: z.literal(true),
+  rules: z.array(z.object({ id: z.string(), text: z.string() })),
+  voiceSaved: z.boolean(),
+});
+export type RememberOutput = z.infer<typeof RememberOutput>;
+
+/** App-only tool: what the creator did with a draft in the card. */
+export const MarkInput = z.object({
+  draftId: z.string().uuid(),
+  action: z.enum(["opened_x", "copied_ig", "killed"]),
+});
+export type MarkInput = z.infer<typeof MarkInput>;
+
+export const TOOL_NAMES = {
+  today: "june_today",
+  show: "june_show",
+  remember: "june_remember",
+  mark: "june_mark",
+  uiGuide: "june_ui_guide",
+} as const;
+
+export const CARD_RESOURCE_URI = "ui://june/card.html";
