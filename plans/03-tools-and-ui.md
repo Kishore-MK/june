@@ -58,6 +58,7 @@ Contracts live in `src/core/contracts.ts`. The rules below come from research/01
 - **Resource:** `ui://june/card.html`, `text/html;profile=mcp-app`, one HTML file built with `vite-plugin-singlefile` (as in the ext-apps quickstart) and embedded at build time.
 - **Claude specifics:**
   - `_meta.ui.domain` is the first 32 hex characters of `sha256("https://june.kishrex.com/mcp")` followed by `.claudemcpcontent.com`.
+  - Where the metadata lives (as built in PR #8, following the ext-apps types and Claude docs): the **tool** `_meta` carries only `ui.resourceUri` (`cardToolMeta()`). CSP, `domain`, `prefersBorder`, the `clipboardWrite` permission and `availableDisplayModes` sit on the **resource content** `_meta.ui` (`cardResourceMeta()`). `june_show` puts `CardMeta` at the top level of the result `_meta`.
   - CSP stays minimal. All data goes through `app.callServerTool`, so there are no `connectDomains`.
   - It renders inline by default, with an optional "Open full" button (`requestDisplayMode` needs a user click).
 - **Bridge:** the ext-apps `App`.
