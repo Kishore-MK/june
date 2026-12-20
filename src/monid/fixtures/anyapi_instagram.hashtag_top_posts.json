@@ -1,0 +1,35 @@
+{
+  "_source": "Shape from AnyAPI's schema (instagram/hashtag-top-posts.md) and the Monid card summary 'Returns output.data.posts[]'. Values are invented; not a captured response.",
+  "found": true,
+  "data": {
+    "nextCursor": null,
+    "posts": [
+      {
+        "id": "3500000000000000301",
+        "shortcode": "DemoTop301",
+        "url": "https://www.instagram.com/p/DemoTop301/",
+        "caption": "Espresso basics #homecafe",
+        "createdUtc": 1797536000,
+        "likes": 15000,
+        "comments": 300,
+        "reshares": null,
+        "views": 400000,
+        "productType": "clips",
+        "username": "creator_seven",
+        "hashtags": ["homecafe"],
+        "media": []
+      },
+      {
+        "id": "3500000000000000302",
+        "shortcode": "DemoTop302",
+        "url": "https://www.instagram.com/p/DemoTop302/",
+        "caption": "Old but gold",
+        "createdUtc": 1600000000,
+        "likes": 800,
+        "comments": 20,
+        "productType": "carousel_container",
+        "username": "creator_eight"
+      }
+    ]
+  }
+}

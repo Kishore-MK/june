@@ -1,0 +1,41 @@
+{
+  "_source": "Fields from the Monid card summary (id, url, author, text, mediaType, likes, comments, views, postedAt, thumbnailUrl). UNVERIFIED: the envelope key ('posts' is a guess; arrays under data/results/items or a bare array are also read), the mediaType values and the postedAt format. Values are invented.",
+  "posts": [
+    {
+      "id": "3500000000000000001",
+      "url": "https://www.instagram.com/reel/DemoReel001/",
+      "author": "june_demo",
+      "text": "Morning routine, but make it 15 seconds",
+      "mediaType": "reel",
+      "likes": 2400,
+      "comments": 88,
+      "views": 51000,
+      "postedAt": "2026-12-15T07:30:00Z",
+      "thumbnailUrl": null
+    },
+    {
+      "id": "3500000000000000002",
+      "url": "https://www.instagram.com/p/DemoPost002/",
+      "author": "june_demo",
+      "text": "Swipe for the before and after",
+      "mediaType": "carousel",
+      "likes": 900,
+      "comments": 31,
+      "views": null,
+      "postedAt": "2026-12-10T18:00:00Z",
+      "thumbnailUrl": null
+    },
+    {
+      "id": "3500000000000000003",
+      "url": null,
+      "author": "june_demo",
+      "text": "A post whose date is missing is dropped",
+      "mediaType": "image",
+      "likes": 5,
+      "comments": 0,
+      "views": null,
+      "postedAt": null,
+      "thumbnailUrl": null
+    }
+  ]
+}

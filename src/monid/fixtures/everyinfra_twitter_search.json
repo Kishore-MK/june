@@ -1,0 +1,42 @@
+{
+  "_source": "Shape from everyinfra.com/en/twitter-api/search (envelope id/platform/action/results/next_page_token/pagination/count/billing/quota; posted_at may be X's legacy string). Values are invented; not a captured response. UNVERIFIED: whether Monid returns this envelope as output.",
+  "id": "req_0000",
+  "platform": "twitter",
+  "action": "search",
+  "results": [
+    {
+      "id": "1900000000000000030",
+      "url": "https://x.com/creator_three/status/1900000000000000030",
+      "text": "Home cafe setup under $200",
+      "like_count": 1200,
+      "retweet_count": 80,
+      "reply_count": 45,
+      "quote_count": 5,
+      "view_count": 99000,
+      "posted_at": "Fri Sep 25 14:25:51 +0000 2026",
+      "author_username": "creator_three",
+      "author_name": "Creator Three",
+      "author_follower_count": 12000,
+      "is_reply": false,
+      "is_repost": false,
+      "platform": "twitter"
+    },
+    {
+      "id": "1900000000000000031",
+      "url": "https://x.com/creator_four/status/1900000000000000031",
+      "text": "Latte art in 3 steps",
+      "like_count": null,
+      "retweet_count": 10,
+      "reply_count": 2,
+      "view_count": null,
+      "posted_at": "2026-12-18T08:00:00+00:00",
+      "author_username": "creator_four",
+      "platform": "twitter"
+    }
+  ],
+  "next_page_token": "tok_0001",
+  "pagination": {},
+  "count": 2,
+  "billing": {},
+  "quota": {}
+}

@@ -1,0 +1,40 @@
+{
+  "_source": "Shape from everyinfra.com/en/instagram-api/hashtag (envelope id/platform/action/results/count/billing/quota). Values are invented; not a captured response. UNVERIFIED: whether Monid returns this envelope as output.",
+  "id": "req_0000",
+  "platform": "instagram",
+  "action": "hashtag",
+  "results": [
+    {
+      "post_id": "DemoTag201",
+      "url": "https://www.instagram.com/reel/DemoTag201/",
+      "text": "Pour-over at home #homecafe",
+      "media_type": "video",
+      "product_type": "clips",
+      "like_count": 7300,
+      "comment_count": 140,
+      "view_count": 210000,
+      "play_count": 230000,
+      "share_count": 95,
+      "author_username": "creator_five",
+      "posted_at": "2026-12-18T09:43:53+00:00",
+      "hashtags": ["homecafe"],
+      "platform": "instagram"
+    },
+    {
+      "post_id": "DemoTag202",
+      "url": "https://www.instagram.com/p/DemoTag202/",
+      "text": "Cozy corner #homecafe",
+      "media_type": "image",
+      "like_count": 610,
+      "comment_count": 12,
+      "view_count": null,
+      "author_username": "creator_six",
+      "posted_at": "2026-12-17T20:10:00+00:00",
+      "hashtags": ["homecafe"],
+      "platform": "instagram"
+    }
+  ],
+  "count": 2,
+  "billing": {},
+  "quota": {}
+}

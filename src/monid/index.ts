@@ -1,39 +1,29 @@
 /**
- * Monid workstream (feat/monid) owns this folder. See plans/06-monid.md.
+ * Monid workstream (feat/monid-client) owns this folder. See plans/06-monid.md.
  * Contract used by the auth sign-in page (validateMonidKey) and by the tools (monidFor).
+ *
+ * - monidFor(ctx) → MonidClient: userPosts, trends, spentTodayUsd. Runs on the creator's own key
+ *   and credit, caches public responses for 1 hour in monid_cache, writes one monid_calls row per
+ *   run or cache hit, and upserts the creator's posts into `posts`. Errors never throw out of
+ *   userPosts/trends: they come back as a plain-language `warning`.
+ * - validateMonidKey(apiKey) → { ok } | { ok: false, reason }. Free (GET /v1/auth/whoami), answers
+ *   within 4.5 s; `reason` is short and written for the creator.
+ *
+ * Tests inject db/fetch/clock through createMonidClient (./client) and checkMonidKey (./validate).
  */
-import type { Platform, Post, Trend } from "@/core/contracts";
+import { createMonidClient } from "./client";
+import type { MonidClient, MonidCtx } from "./types";
+import { checkMonidKey } from "./validate";
 
-export interface MonidCtx {
-  creatorId: string;
-  /** Decrypted Monid API key. Never log it, never return it in a tool result. */
-  apiKey: string;
-}
+export type { MonidClient, MonidCtx } from "./types";
 
-export interface MonidClient {
-  /** The creator's own recent posts with metrics, newest first. Results are cached and upserted into `posts`. */
-  userPosts(
-    platform: Platform,
-    handle: string,
-    opts?: { limit?: number },
-  ): Promise<{ posts: Post[]; warning?: string }>;
-  /** Hot posts for the creator's niche keywords (X) or hashtags (Instagram), ranked by heat. */
-  trends(
-    platform: Platform,
-    topics: string[],
-    opts?: { limit?: number },
-  ): Promise<{ trends: Trend[]; warning?: string }>;
-  /** What this creator's runs cost today (UTC), from monid_calls. */
-  spentTodayUsd(): Promise<number>;
-}
-
-export function monidFor(_ctx: MonidCtx): MonidClient {
-  throw new Error("TODO(feat/monid): implement monidFor");
+export function monidFor(ctx: MonidCtx): MonidClient {
+  return createMonidClient(ctx);
 }
 
 /** Checks a pasted key with a free call. Used by the sign-in page before we store anything. */
-export async function validateMonidKey(
-  _apiKey: string,
+export function validateMonidKey(
+  apiKey: string,
 ): Promise<{ ok: true } | { ok: false; reason: string }> {
-  throw new Error("TODO(feat/monid): implement validateMonidKey");
+  return checkMonidKey(apiKey);
 }

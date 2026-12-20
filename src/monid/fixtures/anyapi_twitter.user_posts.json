@@ -1,0 +1,67 @@
+{
+  "_source": "Shape from AnyAPI's schema (getanyapi.com/docs/api-reference/x-twitter/user-posts.md) and the Monid card summary 'Returns output.data.tweets[]'. Values are invented; not a captured response.",
+  "found": true,
+  "data": {
+    "nextCursor": null,
+    "tweets": [
+      {
+        "id": "1900000000000000001",
+        "text": "Pinned: how I plan a week of posts in 20 minutes",
+        "createdUtc": 1796536000,
+        "likes": 412,
+        "replies": 37,
+        "retweets": 51,
+        "quotes": 9,
+        "views": 30210,
+        "bookmarks": 88,
+        "url": "https://x.com/june_demo/status/1900000000000000001",
+        "authorHandle": "june_demo",
+        "authorName": "June Demo",
+        "authorId": "100000000",
+        "isReply": false,
+        "isPinned": true,
+        "lang": "en",
+        "media": [],
+        "quotedPost": null,
+        "retweetedPost": null
+      },
+      {
+        "id": "1900000000000000002",
+        "text": "What is one tool you could not work without?",
+        "createdUtc": 1797636000,
+        "likes": 96,
+        "replies": 54,
+        "retweets": 4,
+        "quotes": 1,
+        "views": 8800,
+        "url": "https://x.com/june_demo/status/1900000000000000002",
+        "authorHandle": "june_demo",
+        "isReply": false,
+        "isPinned": false
+      },
+      {
+        "id": "1900000000000000003",
+        "text": "RT @someone_else: a post June should ignore",
+        "createdUtc": 1797536000,
+        "likes": 0,
+        "replies": 0,
+        "retweets": 120,
+        "quotes": 0,
+        "authorHandle": "",
+        "isReply": false,
+        "retweetedPost": { "id": "1800000000000000009" }
+      },
+      {
+        "id": "1900000000000000004",
+        "text": "2/ and here is the second half of the thread",
+        "createdUtc": 1797636100,
+        "likes": 12,
+        "replies": 2,
+        "retweets": 0,
+        "quotes": 0,
+        "authorHandle": "june_demo",
+        "isReply": true
+      }
+    ]
+  }
+}
