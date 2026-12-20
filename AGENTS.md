@@ -26,6 +26,8 @@ Postgres (Neon), and Monid for X/Instagram data. Read `plans/README.md` before c
 - `scripts/dc npm run build` — UI single-file build + Next build
 - `scripts/dc npx drizzle-kit generate --name <slug>` / `scripts/dc npx drizzle-kit migrate`
 - `PORT_PUBLISH=3000 scripts/dc npm run dev` — dev server on http://127.0.0.1:3000
+- `scripts/tunnel.sh up|down|url` — demo fallback: public HTTPS quick tunnel to a local June (real OAuth)
+- `docker exec -e SMOKE_URL=… <container> npx tsx scripts/smoke.ts` — end-to-end MCP smoke test
 
 ## Map
 
