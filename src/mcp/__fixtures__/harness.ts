@@ -100,12 +100,12 @@ export function fakeCard(over: Partial<CardFns> = {}) {
     draftsToOpenUI: vi.fn(
       over.draftsToOpenUI ?? ((meta) => `root = Stack([]) // ${meta.drafts.length}`),
     ),
-    validateOpenUI: vi.fn(
+    validateOpenUI: vi.fn<CardFns["validateOpenUI"]>(
       over.validateOpenUI ??
-        ((code: string) =>
+        ((code) =>
           code.startsWith("root")
-            ? ({ ok: true } as const)
-            : ({ ok: false, errors: ["line 1: expected root = …"] } as const)),
+            ? { ok: true }
+            : { ok: false, errors: ["line 1: expected root = …"] }),
     ),
     uiGuide: vi.fn(over.uiGuide ?? (() => "OpenUI guide: use PostCard(...)")),
   } satisfies CardFns;
