@@ -163,18 +163,19 @@ describe("registerJuneTools", () => {
     await client.close();
   });
 
-  it("serves june_ui_guide and reports the card stub as unavailable", async () => {
+  it("serves june_ui_guide from injected and real card modules", async () => {
     const id = "11111111-1111-4111-8111-111111111111";
     const ok = await connect(offline, id);
     const guide = await ok.callTool({ name: TOOL_NAMES.uiGuide, arguments: {} });
     expect(guide.structuredContent).toEqual({ guide: "OpenUI guide: use PostCard(...)" });
     await ok.close();
 
-    const stub = await connect({ db: {} as never }, id);
-    const res = await stub.callTool({ name: TOOL_NAMES.uiGuide, arguments: {} });
-    expect(res.isError).toBe(true);
-    expect(firstText(res)).toContain("without `layout`");
-    await stub.close();
+    // Without injected card functions the real @/card module serves the generated guide.
+    const real = await connect({ db: {} as never }, id);
+    const res = await real.callTool({ name: TOOL_NAMES.uiGuide, arguments: {} });
+    expect(res.isError).toBeFalsy();
+    expect(JSON.stringify(res.structuredContent)).toContain("PostCard");
+    await real.close();
   });
 
   it("returns input validation failures as tool errors", async () => {
