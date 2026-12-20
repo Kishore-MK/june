@@ -1,75 +1,102 @@
 import s from "./landing.module.css";
 import { SunMark } from "./SunMark";
 
-type Idea = { score: number; trend: string; text: string };
-
-const IDEAS: Idea[] = [
-  {
-    score: 9,
-    trend: "#homecafe",
-    text: "Hot take: the best latte art is the one you drink before it gets cold. What's your 7am order?",
-  },
-  {
-    score: 8,
-    trend: "#nospendmonth",
-    text: "I skipped the coffee shop for a month and saved $112. My 4-step pour-over:",
-  },
-  { score: 7, trend: "#desksetup", text: "Rate my morning corner from 1 to 10. Be honest." },
-];
-
-/** A static illustration of the June card in a Claude chat. Not interactive. */
+/**
+ * A static illustration of the June card inside a Claude chat, matching the "soft social" card:
+ * one idea at a time, shown the way the post will look. Not interactive.
+ */
 export function CardMock() {
   return (
     <figure
       className={s.chat}
       role="img"
-      aria-label="Example: you ask June what to post today, and it shows 3 post ideas with scores and trends, plus a tip it learned from your posts."
+      aria-label="Example: you ask June what to post today. June shows a ready-to-post idea for X with a Post on X button and Spicier, Shorter and Skip options."
     >
       <div className={s.userMsg}>what should I post today?</div>
 
-      <div className={s.card}>
-        <div className={s.cardHead}>
-          <SunMark size={22} />
-          <strong>June</strong>
-          <span className={s.cardHeadNote}>3 picks for today</span>
+      <div className={s.mock}>
+        <div className={s.greet}>
+          <SunMark size={40} />
+          <div>
+            <p className={s.greetHi}>Hey @mayabrews 👋</p>
+            <p className={s.greetSub}>
+              3 posts <em className={s.accent}>ready</em> for today
+            </p>
+          </div>
         </div>
 
-        {IDEAS.map((idea, i) => (
-          <div key={idea.trend} className={s.idea} data-open={i === 0 ? "" : undefined}>
+        <div className={s.deck}>
+          <div className={s.peek} />
+          <div className={s.idea}>
             <div className={s.ideaTop}>
-              <span className={s.score}>
-                {idea.score}
-                <small>/10</small>
-              </span>
-              <span className={s.chip}>
-                <span className={s.chipDot} />
-                riding {idea.trend}
+              <div className={s.platforms}>
+                <span className={`${s.platform} ${s.platformOn}`}>
+                  <XLogo /> X
+                </span>
+                <span className={s.platform}>
+                  <IgLogo /> Instagram
+                </span>
+              </div>
+              <span className={`${s.chip} ${s.chipHot}`}>🔥 Hot pick</span>
+            </div>
+
+            <div className={s.author}>
+              <span className={s.avatar}>MB</span>
+              <span className={s.handle}>
+                <strong>Maya Brews</strong> @mayabrews · now
               </span>
             </div>
-            <p className={s.ideaText}>{idea.text}</p>
-            {i === 0 ? (
-              <div className={s.actions}>
-                <span className={s.actPrimary}>Post on X</span>
-                <span className={s.act}>Copy for IG</span>
-                <span className={s.act}>Spicier</span>
-              </div>
-            ) : null}
-          </div>
-        ))}
+            <p className={s.postText}>
+              Hot take: the best latte art is the one you drink before it gets cold ☕️ What&rsquo;s
+              your 7am order?
+            </p>
 
-        <div className={s.noticed}>
-          <p>
-            <span className={s.spark}>✦</span> <strong>June noticed:</strong> end with a question{" "}
-            <span className={s.nowrap}>
-              <span className={s.arrow}>→</span> <strong className={s.lift}>2.1× likes</strong>
-            </span>
-          </p>
-          <div className={s.yn}>
-            <span className={s.yes}>Yes</span>
-            <span className={s.no}>No</span>
+            <div className={s.meta}>
+              <span className={`${s.chip} ${s.chipInfo}`}>🔥 #homecafe</span>
+            </div>
+            <p className={s.reason}>💡 Your posts that end with a question get 2× the replies.</p>
+
+            <span className={s.postBtn}>Post on 𝕏</span>
+            <div className={s.tweaks}>
+              <span className={s.tweak}>🌶️ Spicier</span>
+              <span className={s.tweak}>✂️ Shorter</span>
+              <span className={s.tweak}>👋 Skip</span>
+            </div>
           </div>
+        </div>
+
+        <div className={s.pager}>
+          <span className={s.dots}>
+            <i data-on="" />
+            <i />
+            <i />
+          </span>
+          1 of 3
         </div>
       </div>
     </figure>
+  );
+}
+
+function XLogo() {
+  return (
+    <svg className={s.logo} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path
+        fill="currentColor"
+        d="M18.24 2.25h3.31l-7.23 8.26 8.5 11.24h-6.65l-5.21-6.82-5.97 6.82H1.68l7.73-8.84L1.25 2.25h6.83l4.71 6.23zm-1.16 17.52h1.83L7.08 4.13H5.12z"
+      />
+    </svg>
+  );
+}
+
+function IgLogo() {
+  return (
+    <svg className={s.logo} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <g fill="none" stroke="currentColor" strokeWidth="2.2">
+        <rect x="3" y="3" width="18" height="18" rx="5.5" />
+        <circle cx="12" cy="12" r="4.2" />
+      </g>
+      <circle cx="17.4" cy="6.6" r="1.3" fill="currentColor" />
+    </svg>
   );
 }
