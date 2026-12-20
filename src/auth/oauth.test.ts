@@ -131,10 +131,10 @@ describe("GET /authorize", () => {
       state: "abc",
     });
     expect(page.res.status).toBe(200);
-    expect(page.html).toContain("<h1>Connect June</h1>");
+    expect(page.html).toContain("<h1>Connect June to Claude</h1>");
     expect(page.html).toContain("Paste your Monid key");
     expect(page.html).toContain('href="https://app.monid.ai"');
-    expect(page.html).toContain("Get a free key ($1 credit, no card)");
+    expect(page.html).toContain("No key yet? Get one free");
     expect(page.html).toContain("X handle");
     expect(page.html).toContain("Instagram handle");
     expect(page.html).toContain(">Connect June</button>");
