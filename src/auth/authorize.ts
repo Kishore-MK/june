@@ -352,7 +352,7 @@ export function createAuthorizeHandlers(deps: AuthorizeDeps) {
     if (!check.ok) {
       const reason = check.reason.split(rawKey).join("…").trim().slice(0, 200);
       return again(400, {
-        key: `Monid didn't accept this key${reason ? `: ${reason}` : "."} Check it at app.monid.ai and paste it again.`,
+        key: reason || "Monid didn't accept this key. Check it at app.monid.ai and paste it again.",
       });
     }
 
