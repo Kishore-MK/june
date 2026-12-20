@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Blocks every direct push to main. main only changes through a release PR from dev, merged on GitHub.
+# (GitHub branch protection needs a paid plan for private repos, so this hook + CI enforce the rule.)
+while read -r _local_ref _local_sha remote_ref _remote_sha; do
+  if [[ "$remote_ref" == "refs/heads/main" ]]; then
+    echo "✋ Direct pushes to main are not allowed. Open a PR into dev; releases go dev → main by PR." >&2
+    exit 1
+  fi
+done
+exit 0

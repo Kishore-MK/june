@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [dev, main]
+  push:
+    branches: [dev]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pr-rules:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Conventional Commit PR title
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          re='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-z0-9._/-]+\))?!?: [^ ].{0,99}$'
+          if [[ ! "$TITLE" =~ $re ]]; then echo "PR title must be a Conventional Commit: $TITLE"; exit 1; fi
+      - name: Only dev may merge into main
+        env:
+          BASE: ${{ github.base_ref }}
+          HEAD: ${{ github.head_ref }}
+        run: |
+          if [[ "$BASE" == "main" && "$HEAD" != "dev" ]]; then
+            echo "PRs into main must come from dev (release PR). Got: $HEAD"; exit 1
+          fi
+
+  check:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: june
+          POSTGRES_PASSWORD: june
+          POSTGRES_DB: june
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U june" --health-interval 3s --health-retries 20
+    env:
+      DATABASE_URL: postgres://june:june@localhost:5432/june
+      JUNE_ENC_KEY: Y2ktb25seS1rZXktMzItYnl0ZXMtbG9uZy0hISEhISE=
+      JUNE_BASE_URL: http://localhost:3000
+      JUNE_DEV_AUTH: "1"
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx drizzle-kit migrate
+      - run: npm run lint
+      - run: npm run build
+      - run: npm run typecheck
+      - run: npm test
