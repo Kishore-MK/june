@@ -1,8 +1,9 @@
 /**
  * Drives the harness with Playwright: screenshots of the June card at 390 and 720 px, light and
- * dark, then after the creator's taps, plus loading / error / long-text states. Also checks what
- * a screenshot can't show: the bridge messages each tap fires, the X intent text, tap target
- * sizes, inner scrollbars, console errors and CSP violations. Writes PNGs and report.json to OUT.
+ * dark, then after the creator's taps, plus loading / error / long-text states. Screenshots are
+ * cropped to the card iframe (no harness chrome). Also checks what a screenshot can't show: the
+ * bridge messages each tap fires, the X intent text, the link allowlist, tap target sizes, inner
+ * scrollbars, console errors and CSP violations. Writes PNGs and report.json to OUT.
  *
  * Runs inside mcr.microsoft.com/playwright (see run.sh). PW_DIR is where `playwright` is installed.
  */
@@ -35,13 +36,15 @@ function check(name, ok, detail) {
     report.problems.push(`${name}${detail === undefined ? "" : `: ${JSON.stringify(detail)}`}`);
 }
 
-async function openCard({ theme, w, scenario = "rule", vars = "claude", tag }) {
+async function openCard({ theme, w, scenario = "rule", vars = "claude", tag, reducedMotion }) {
   const mobile = w < 500;
   const context = await browser.newContext({
     viewport: { width: mobile ? w : w + 80, height: 900 },
     deviceScaleFactor: 2,
     hasTouch: mobile,
+    isMobile: mobile,
     colorScheme: theme,
+    reducedMotion: reducedMotion ?? "no-preference",
     permissions: ["clipboard-read", "clipboard-write"],
   });
   const page = await context.newPage();
@@ -85,6 +88,26 @@ async function settle(page, ms = 700) {
   await sleep(ms);
 }
 
+/** The card's box in page pixels, measured before a fast capture. */
+async function cardBox(page) {
+  return page.locator("#card").evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return { x: r.x, y: r.y, width: r.width, height: r.height, scale: 2 };
+  });
+}
+
+/** Mid-animation frame: a raw CDP capture of the card box, no Playwright waits. */
+async function shotNow(card, name, box) {
+  const full = `${card.tag}-${name}`;
+  if (ONLY && !full.includes(ONLY)) return;
+  const file = join(OUT, `${full}.png`);
+  const cdp = await card.page.context().newCDPSession(card.page);
+  const { data } = await cdp.send("Page.captureScreenshot", { format: "png", clip: box });
+  writeFileSync(file, Buffer.from(data, "base64"));
+  await cdp.detach();
+  report.shots.push(file);
+}
+
 async function shot(card, name) {
   const full = `${card.tag}-${name}`;
   if (ONLY && !full.includes(ONLY)) return;
@@ -95,7 +118,8 @@ async function shot(card, name) {
   const size = page.viewportSize();
   if (size && size.height !== height) await page.setViewportSize({ width: size.width, height });
   await sleep(150);
-  await page.screenshot({ path: file });
+  // Only the card: the outer iframe the host draws it in.
+  await page.locator("#card").screenshot({ path: file });
   report.shots.push(file);
 }
 
@@ -145,49 +169,63 @@ async function entries(page, kind) {
   return page.evaluate((k) => window.__harness.entries.filter((e) => e.kind === k), kind);
 }
 
-const idea = (inner, n) => inner.locator("article.jn-idea").nth(n);
+/** Ideas still in the deck (a skipped idea flies out, then leaves the DOM). */
+const idea = (inner, n) => inner.locator("article.jn-idea:not(.is-gone)").nth(n);
 
 async function interactions(theme, w) {
   const card = await openCard({ theme, w });
   const { page, inner } = card;
-  await shot(card, "1-default");
+  await shot(card, "01-default");
   await inspect(card, `${card.tag} default`);
+  const slides = await inner.locator(".jn-deck__slide").count();
+  check(`${card.tag}: deck shows 3 slides`, slides === 3, slides);
+  check(
+    `${card.tag}: deck says 1 of 3`,
+    (await inner.locator(".jn-deck__count").textContent()) === "1 of 3",
+  );
 
   // Instagram tab on idea 1.
   await idea(inner, 0)
-    .getByRole("tab", { name: /IG caption|Instagram/ })
+    .getByRole("tab", { name: /Instagram/ })
     .click();
   await settle(page, 300);
-  await shot(card, "2-ig-tab");
+  await shot(card, "02-ig-tab");
 
-  // Copy for IG.
+  // Copy & open Instagram: copies, then opens instagram.com.
   await idea(inner, 0)
-    .getByRole("button", { name: /Copy for IG/ })
+    .getByRole("button", { name: /Copy & open Instagram/ })
     .click();
   await settle(page, 500);
-  await shot(card, "3-copied");
+  await shot(card, "03-copied");
   const marks1 = await entries(page, "tools/call");
   check(
-    `${card.tag}: Copy for IG calls june_mark copied_ig`,
+    `${card.tag}: Copy & open Instagram calls june_mark copied_ig`,
     marks1.some((e) => e.detail.name === "june_mark" && e.detail.arguments?.action === "copied_ig"),
+  );
+  const igLinks = await entries(page, "ui/open-link");
+  check(
+    `${card.tag}: Copy & open Instagram opens instagram.com`,
+    igLinks[0]?.detail?.url === "https://www.instagram.com/",
+    igLinks.map((e) => e.detail?.url),
   );
 
   // Post on X: open-link with the X text prefilled.
   await idea(inner, 0).getByRole("tab", { name: /^X/ }).click();
   await idea(inner, 0)
-    .getByRole("button", { name: /Post on X/ })
+    .getByRole("button", { name: /^Post on/ })
     .click();
   await settle(page, 500);
+  await shot(card, "04-posted");
   const links = await entries(page, "ui/open-link");
-  const xText = await idea(inner, 0).locator(".jn-post").first().textContent();
-  const url = links[0]?.detail?.url ?? "";
+  const xText = await idea(inner, 0).locator(".jn-idea__text").first().textContent();
+  const url = links[1]?.detail?.url ?? "";
   let prefilled = "";
   try {
     prefilled = new URL(url).searchParams.get("text") ?? "";
   } catch {}
   check(
-    `${card.tag}: Post on X sends ui/open-link to x.com intent`,
-    /^https:\/\/(x|twitter)\.com\/intent\/(tweet|post)\?/.test(url),
+    `${card.tag}: Post on X sends ui/open-link to the x.com intent`,
+    url.startsWith("https://x.com/intent/tweet?text="),
     url.slice(0, 80),
   );
   check(`${card.tag}: X intent text matches the draft`, prefilled === xText, {
@@ -195,60 +233,82 @@ async function interactions(theme, w) {
     xText: xText?.slice(0, 60),
   });
 
-  // The "more" row: Spicier on idea 2.
-  await idea(inner, 1)
-    .getByRole("button", { name: /Spicier/ })
-    .click();
-  await settle(page, 500);
-  await shot(card, "4-more-spicier");
-  const msgs = await entries(page, "ui/message");
-  check(
-    `${card.tag}: Spicier sends ui/message`,
-    msgs.some((e) => /spicier/i.test(JSON.stringify(e.detail))),
-    msgs.map((e) => e.detail?.content?.[0]?.text?.slice(0, 80)),
-  );
-
-  // Yes on the rule.
-  await inner.getByRole("button", { name: /^Yes/ }).click();
+  // Keep it on the rule.
+  await inner.getByRole("button", { name: /^Keep it/ }).click();
   await sleep(120);
-  await shot(card, "5a-rule-saving");
+  await shot(card, "05a-rule-saving");
   await settle(page, 600);
-  await shot(card, "5-rule-yes");
+  await shot(card, "05-rule-kept");
   const calls = await entries(page, "tools/call");
   check(
-    `${card.tag}: Yes calls june_remember accept`,
+    `${card.tag}: Keep it calls june_remember accept`,
     calls.some(
       (e) => e.detail.name === "june_remember" && e.detail.arguments?.decision === "accept",
     ),
   );
 
-  // Kill idea 3.
-  await idea(inner, 2)
-    .getByRole("button", { name: /Remove this idea|Kill/ })
+  // Arrow keys move the deck.
+  await inner.locator(".jn-deck__track").focus();
+  await page.keyboard.press("ArrowRight");
+  await settle(page, 600);
+  check(
+    `${card.tag}: ArrowRight shows idea 2`,
+    (await inner.locator(".jn-deck__count").textContent()) === "2 of 3",
+    await inner.locator(".jn-deck__count").textContent(),
+  );
+  await shot(card, "06-deck-next");
+
+  // Spicier on idea 2: shimmer, and the message asks for just the rewritten idea.
+  await idea(inner, 1)
+    .getByRole("button", { name: /Spicier/ })
     .click();
-  await settle(page, 700);
-  await shot(card, "6-killed");
-  await inspect(card, `${card.tag} after kill`);
+  await settle(page, 400);
+  await shot(card, "07-rewriting");
+  const msgs = await entries(page, "ui/message");
+  check(
+    `${card.tag}: Spicier asks Claude to show only the rewritten idea`,
+    msgs.some((e) => /spicier[\s\S]*only the rewritten idea/i.test(JSON.stringify(e.detail))),
+    msgs.map((e) => e.detail?.content?.[0]?.text?.slice(0, 120)),
+  );
+
+  // Skip idea 2: fly out (mid-animation), then the deck advances with a "Skipped" toast.
+  const skip2 = idea(inner, 1).getByRole("button", { name: /Skip this idea/ });
+  await skip2.scrollIntoViewIfNeeded();
+  const box = await cardBox(page);
+  await skip2.click();
+  await sleep(40);
+  await shotNow(card, "08a-skipping", box);
+  await sleep(350);
+  await shot(card, "08-skipped");
+  check(`${card.tag}: Skip shows a toast`, (await inner.locator(".jn-toast").count()) === 1);
+  check(
+    `${card.tag}: Skip leaves 2 slides`,
+    (await inner.locator(".jn-deck__slide").count()) === 2,
+    await inner.locator(".jn-deck__slide").count(),
+  );
+  await settle(page, 1800);
+  await inspect(card, `${card.tag} after skip`);
   const ctx = await entries(page, "ui/update-model-context");
   check(`${card.tag}: taps update model context`, ctx.length > 0, ctx.length);
 
-  // Kill the rest: all-clear state, then ask for fresh ideas.
+  // Skip the rest: all clear, then ask for new ideas.
   await idea(inner, 0)
-    .getByRole("button", { name: /Remove this idea|Kill/ })
+    .getByRole("button", { name: /Skip this idea/ })
     .click();
-  await idea(inner, 1)
-    .getByRole("button", { name: /Remove this idea|Kill/ })
+  await sleep(500);
+  await idea(inner, 0)
+    .getByRole("button", { name: /Skip this idea/ })
     .click();
-  await settle(page, 800);
-  await shot(card, "7-all-clear");
+  await settle(page, 900);
+  await shot(card, "09-all-clear");
   await inspect(card, `${card.tag} all clear`);
-  const fresh = inner.getByRole("button", { name: /fresh ideas/i });
+  const fresh = inner.getByRole("button", { name: /Get 3 new ideas/i });
   if (await fresh.count()) {
     await fresh.click();
     await sleep(300);
     const after = await entries(page, "ui/message");
-    check(`${card.tag}: Get fresh ideas sends ui/message`, after.length > msgs.length);
-  } else check(`${card.tag}: all-clear shows a fresh ideas button`, false);
+    check(`${card.tag}: Get 3 new ideas sends ui/message`, after.length > msgs.length);
+  } else check(`${card.tag}: all clear shows a Get 3 new ideas button`, false);
 
   check(
     `${card.tag}: no console errors or CSP violations`,
@@ -279,12 +339,17 @@ async function copyFallback(theme, w) {
     Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
     document.execCommand = () => false;
   });
-  await idea(card.inner, 1)
-    .getByRole("button", { name: /Copy for IG/ })
+  await idea(card.inner, 0)
+    .getByRole("tab", { name: /Instagram/ })
+    .click();
+  await idea(card.inner, 0)
+    .getByRole("button", { name: /Copy & open Instagram/ })
     .click();
   await settle(card.page, 400);
   const box = card.inner.locator(".jn-copybox__area");
   check(`${card.tag}: blocked clipboard shows the select-all box`, (await box.count()) === 1);
+  const opened = await entries(card.page, "ui/open-link");
+  check(`${card.tag}: blocked clipboard does not open Instagram`, opened.length === 0, opened);
   await shot(card, "copy-fallback");
   await inspect(card, `${card.tag} copy fallback`);
   await card.context.close();
@@ -300,9 +365,11 @@ try {
   await still({ theme: "light", w: 720, scenario: "long" }, "long");
   await still({ theme: "light", w: 390, scenario: "waiting" }, "waiting");
   await still({ theme: "dark", w: 390, scenario: "loading" }, "loading");
+  await still({ theme: "dark", w: 720, scenario: "loading" }, "loading");
   await still({ theme: "light", w: 390, scenario: "error" }, "error");
-  await still({ theme: "dark", w: 390, vars: "none", tag: "dark-390-novars" }, "default");
+  await still({ theme: "dark", w: 390, scenario: "error" }, "error");
   await still({ theme: "light", w: 390, vars: "none", tag: "light-390-novars" }, "default");
+  await still({ theme: "light", w: 390, reducedMotion: "reduce", tag: "light-390-rm" }, "default");
 } finally {
   await browser.close();
   server.close();

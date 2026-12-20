@@ -40,18 +40,23 @@ The command exits non-zero when a check fails, and prints each failed check.
 - `serve.mjs`: serves both origins and puts the CSP header that the MCP Apps spec builds from the
   card's `_meta.ui.csp` on the sandbox page. Only `https://assets.claude.ai` is allowed, and there is
   no `unsafe-eval`.
-- `shoot.mjs`: the Playwright script. It takes these screenshots:
+- `shoot.mjs`: the Playwright script. Every screenshot is cropped to the card iframe, so no
+  harness chrome or log lines show. It takes these screenshots:
   - 390 and 720 px, light and dark;
-  - the default card, then after tapping the Instagram tab, Copy for IG, Spicier, Yes on the
-    rule, and Kill;
-  - the copy fallback box, the all-cleared state;
+  - the default card, then after the Instagram tab, Copy & open Instagram, Post on X, Keep it on
+    the rule (saving and kept), ArrowRight in the deck, Spicier (rewriting shimmer), Skip
+    (mid fly-out and after, with the toast), and the all-clear state;
+  - the copy fallback box;
   - no rule, long text, the waiting skeleton, the streaming preview, an error result;
-  - the card with no host style variables.
+  - the card with no host style variables, and with reduced motion.
 
   It also checks:
-  - `ui/open-link` opens the X intent with the exact post text;
-  - Spicier and "Get 3 fresh ideas" send `ui/message`;
-  - Copy, Post and Kill call `june_mark`, Yes calls `june_remember`, and taps update the model context;
+  - Post on X opens the X intent with the exact post text, and Copy & open Instagram opens
+    `https://www.instagram.com/` only after the copy worked;
+  - the deck shows 3 slides and "1 of 3", ArrowRight moves it, and Skip leaves 2 slides and a toast;
+  - Spicier asks Claude for only the rewritten idea, and "Get 3 new ideas" sends `ui/message`;
+  - Copy, Post and Skip call `june_mark`, Keep it calls `june_remember`, and taps update the model
+    context;
   - every visible button is at least 44 px;
   - the card has no inner vertical or horizontal scrollbar;
   - there are no console errors and no CSP violations.
