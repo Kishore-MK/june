@@ -17,6 +17,8 @@ export interface CardContent {
   }>;
   ruleProposal?: { observationKey: string; text: string } | undefined;
   creator?: { x: string | null; instagram: string | null } | undefined;
+  /** True for the streaming preview: the header says June is still writing. */
+  preview?: boolean;
 }
 
 export const MAX_CARD_IDEAS = 3;
@@ -51,13 +53,16 @@ export function cardSubtitle(creator: CardContent["creator"]): string {
   return "Ready to post, in your voice";
 }
 
+export const PREVIEW_TITLE = "Writing your ideas…";
+export const PREVIEW_SUBTITLE = "In your voice, riding what's trending";
+
 /** The default card: header, an optional "June noticed…" rule, then 1-3 PostCards. */
 export function draftsToOpenUI(meta: CardContent): string {
   const ideas = meta.drafts.filter((d) => d.status !== "killed").slice(0, MAX_CARD_IDEAS);
   const children = ["header"];
-  const lines: string[] = [
-    `header = CardHeader(${olString(cardTitle(ideas.length))}, ${olString(cardSubtitle(meta.creator))})`,
-  ];
+  const title = meta.preview ? PREVIEW_TITLE : cardTitle(ideas.length);
+  const subtitle = meta.preview ? PREVIEW_SUBTITLE : cardSubtitle(meta.creator);
+  const lines: string[] = [`header = CardHeader(${olString(title)}, ${olString(subtitle)})`];
 
   const rule = meta.ruleProposal;
   if (rule?.text.trim()) {

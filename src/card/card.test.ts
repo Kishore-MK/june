@@ -10,6 +10,7 @@ import {
   uiGuide,
   validateOpenUI,
 } from "@/card";
+import { PREVIEW_SUBTITLE, PREVIEW_TITLE } from "@/card/openui-lang";
 import { CARD_RESOURCE_URI } from "@/core/contracts";
 
 const ids = [
@@ -113,6 +114,12 @@ describe("draftsToOpenUI", () => {
     });
     expect(validateOpenUI(code)).toEqual({ ok: true });
     expect(code).toContain('CardHeader("All caught up"');
+  });
+
+  it("says June is still writing in the streaming preview", () => {
+    const code = draftsToOpenUI({ drafts: drafts(1), creator, preview: true });
+    expect(code).toContain(`CardHeader("${PREVIEW_TITLE}", "${PREVIEW_SUBTITLE}")`);
+    expect(validateOpenUI(code)).toEqual({ ok: true });
   });
 
   it("writes a friendly header from the creator's handles", () => {
