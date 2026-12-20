@@ -1,31 +1,29 @@
 import { useId } from "react";
 
-/** June's mark: a sun rising over a horizon. Decorative; pair it with visible text. */
+/** June's mark: a white rising sun in the brand-gradient circle. Decorative; pair it with text. */
 export function SunMark({ size = 28, className }: { size?: number; className?: string }) {
   const id = useId();
-  const sun = `${id}-sun`;
-  const sky = `${id}-sky`;
+  const grad = `${id}-sun`;
   return (
     <svg
       className={className}
       width={size}
       height={size}
-      viewBox="0 0 64 64"
+      viewBox="0 0 48 48"
       aria-hidden="true"
       focusable="false"
     >
       <defs>
-        <linearGradient id={sun} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#FFC25C" />
-          <stop offset="1" stopColor="#E0531F" />
+        <linearGradient id={grad} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#FF8A4C" />
+          <stop offset="1" stopColor="#FF5E8A" />
         </linearGradient>
-        <clipPath id={sky}>
-          <rect width="64" height="43" />
-        </clipPath>
       </defs>
-      <rect width="64" height="64" rx="18" fill="#1F1A17" />
-      <circle cx="32" cy="43" r="19" fill={`url(#${sun})`} clipPath={`url(#${sky})`} />
-      <rect x="12" y="46" width="40" height="4" rx="2" fill="#FBF6EE" />
+      <circle cx="24" cy="24" r="24" fill={`url(#${grad})`} />
+      <path d="M16.5 30.5a7.5 7.5 0 0 1 15 0z" fill="#fff" />
+      <g stroke="#fff" strokeWidth="2.6" strokeLinecap="round" fill="none">
+        <path d="M12.5 34h23M24 15.5v3.4M14.6 19.6l2.4 2.4M33.4 19.6l-2.4 2.4" />
+      </g>
     </svg>
   );
 }

@@ -1,19 +1,11 @@
 import type { Metadata, Viewport } from "next";
-import { Fraunces } from "next/font/google";
 import type { ReactNode } from "react";
 import { siteBaseUrl } from "@/site/install";
 import "./globals.css";
 
-const display = Fraunces({
-  subsets: ["latin"],
-  axes: ["opsz"],
-  display: "swap",
-  variable: "--font-fraunces",
-});
-
 const TITLE = "June: your posting buddy, inside Claude";
 const DESCRIPTION =
-  "Ask what to post today. Get 3 ready posts for X and Instagram, in your voice. June learns what works for you.";
+  "3 ready-to-post ideas for X and Instagram every day, in your voice. June learns what works for you.";
 
 export function generateMetadata(): Metadata {
   return {
@@ -35,12 +27,15 @@ export function generateMetadata(): Metadata {
 }
 
 export const viewport: Viewport = {
-  themeColor: "#fbf6ee",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#fff3ec" },
+    { media: "(prefers-color-scheme: dark)", color: "#1e1826" },
+  ],
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={display.variable}>
+    <html lang="en">
       <body>{children}</body>
     </html>
   );
