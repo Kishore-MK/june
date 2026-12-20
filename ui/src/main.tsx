@@ -20,6 +20,9 @@ import "./styles.css";
 
 const store = createStore();
 
+// Follow the OS until the host sends its theme (styles.css keys dark tokens off data-theme).
+applyDocumentTheme(matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+
 const app = new App(
   { name: "June", version: "0.1.0" },
   // Claude reads this list to offer its expand button and to accept requestDisplayMode.

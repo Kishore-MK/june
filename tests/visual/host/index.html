@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>June card · MCP Apps harness</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --chat-bg: #faf9f5;
+        --text: #141413;
+        --muted: #73726c;
+        --line: rgb(31 30 29 / 0.15);
+      }
+      :root[data-theme="dark"] {
+        color-scheme: dark;
+        --chat-bg: #262624;
+        --text: #faf9f5;
+        --muted: #9c9a92;
+        --line: rgb(222 220 209 / 0.15);
+      }
+      body {
+        margin: 0;
+        background: var(--chat-bg);
+        color: var(--text);
+        font: 14px/1.4 ui-sans-serif, system-ui, sans-serif;
+      }
+      .chat {
+        padding: 16px 0 12px;
+      }
+      .bubble {
+        margin: 0 auto 12px;
+        padding: 0 16px;
+        box-sizing: border-box;
+        color: var(--muted);
+      }
+      #frame {
+        margin: 0 auto;
+      }
+      #frame iframe {
+        display: block;
+        width: 100%;
+        border: 0;
+        background: transparent;
+        color-scheme: inherit;
+      }
+      #log {
+        margin: 12px auto 0;
+        padding: 10px 12px 10px 32px;
+        border-top: 1px solid var(--line);
+        font: 11px/1.45 ui-monospace, Menlo, monospace;
+        color: var(--muted);
+        word-break: break-all;
+      }
+      #log li[data-kind="ui/message"],
+      #log li[data-kind="ui/open-link"],
+      #log li[data-kind="tools/call"],
+      #log li[data-kind="ui/update-model-context"] {
+        color: var(--text);
+      }
+      #log li[data-kind="ui/notifications/size-changed"] {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="chat">
+      <p class="bubble" id="bubble">Claude used June · june_show</p>
+      <div id="frame"></div>
+      <ol id="log"></ol>
+    </div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

@@ -122,7 +122,7 @@ function TrendChipView({ topic, heat }: { topic: string; heat?: number | null })
   return (
     <span
       className={cx("jn-chip", evergreen ? "jn-chip--evergreen" : "jn-chip--trend")}
-      title={heat != null ? `Heat ${Math.round(heat)}` : undefined}
+      title={heat != null ? `${topic} · heat ${Math.round(heat)}` : topic}
     >
       {evergreen ? <Leaf width={14} height={14} /> : <Flame width={14} height={14} />}
       <span className="jn-chip__label">{evergreen ? "Evergreen" : topic}</span>
@@ -148,8 +148,13 @@ function ScoreBadgeView({ score }: { score: number }) {
       style={{ "--jn-score": value } as CSSProperties}
       role="img"
       aria-label={`Score ${value} out of 10`}
+      title="How well June thinks this will do for you"
     >
-      <span className="jn-score__num">{value}</span>
+      <span className="jn-score__ring" aria-hidden />
+      <span className="jn-score__num" aria-hidden>
+        {value}
+        <span className="jn-score__of">/10</span>
+      </span>
     </span>
   );
 }
@@ -228,7 +233,9 @@ function CopyBox({ text }: { text: string }) {
   }, []);
   return (
     <div className="jn-copybox">
-      <p className="jn-copybox__hint">Your browser blocked copying. Press and hold, then Copy.</p>
+      <p className="jn-copybox__hint">
+        Copying is blocked here. The caption is selected: press ⌘C or Ctrl+C, or press and hold.
+      </p>
       <textarea
         ref={ref}
         className="jn-copybox__area"
@@ -240,6 +247,9 @@ function CopyBox({ text }: { text: string }) {
     </div>
   );
 }
+
+/** How long the Kill collapse runs (styles.css .jn-collapse) before the idea leaves the layout. */
+const COLLAPSE_MS = 340;
 
 function PostCardView(props: {
   draftId: string;
@@ -254,6 +264,7 @@ function PostCardView(props: {
   const view = useCardView();
   const [tab, setTab] = useState<"x" | "ig">("x");
   const [expanded, setExpanded] = useState(false);
+  const [removed, setRemoved] = useState(false);
   const state = view.idea(props.draftId);
   const number = view.ideaNumber(props.draftId);
   const disabled = streaming || view.preview;
@@ -261,49 +272,64 @@ function PostCardView(props: {
   const caption = props.igCaption;
   const long = caption.length > CAPTION_CLAMP_CHARS || caption.split("\n").length > 6;
 
+  // After the collapse, take the idea out of the layout so it leaves no gap.
+  useEffect(() => {
+    if (!state.killed) {
+      setRemoved(false);
+      return;
+    }
+    const timer = setTimeout(() => setRemoved(true), COLLAPSE_MS);
+    return () => clearTimeout(timer);
+  }, [state.killed]);
+
   const tweak = (how: TweakHow) => fire("Tweak", { draftId: props.draftId, how });
+  const tabButton = (id: "x" | "ig", label: string) => (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={tab === id}
+      className={cx("jn-seg__btn", tab === id && "is-on")}
+      onClick={() => setTab(id)}
+    >
+      {label}
+    </button>
+  );
 
   return (
-    <div className={cx("jn-collapse", state.killed && "is-gone")} aria-hidden={state.killed}>
+    <div
+      className={cx("jn-collapse", state.killed && "is-gone")}
+      aria-hidden={state.killed}
+      hidden={removed}
+    >
       <article
         className="jn-idea"
         aria-label={number ? `Idea ${number}` : "Post idea"}
         data-draft-id={props.draftId}
       >
         <div className="jn-idea__top">
-          {number ? <span className="jn-idea__num">{number}</span> : null}
+          {number ? (
+            <span className="jn-idea__num" aria-hidden>
+              {number}
+            </span>
+          ) : null}
           <TrendChipView topic={props.trend} />
           <span className="jn-spacer" />
           <ScoreBadgeView score={props.score} />
         </div>
 
-        <div className="jn-seg" role="tablist" aria-label="Platform">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === "x"}
-            className={cx("jn-seg__btn", tab === "x" && "is-on")}
-            onClick={() => setTab("x")}
-          >
-            <XLogo width={14} height={14} /> X
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === "ig"}
-            className={cx("jn-seg__btn", tab === "ig" && "is-on")}
-            onClick={() => setTab("ig")}
-          >
-            <InstagramLogo width={14} height={14} /> Instagram
-          </button>
+        <div className="jn-idea__bar">
+          <div className="jn-seg" role="tablist" aria-label="Show the text for">
+            {tabButton("x", "X post")}
+            {tabButton("ig", "IG caption")}
+          </div>
+          {tab === "x" ? (
+            <span className={cx("jn-count", xLength > 280 && "is-over")}>{xLength}/280</span>
+          ) : null}
         </div>
 
         <div className="jn-idea__body" role="tabpanel">
           {tab === "x" ? (
-            <>
-              <p className="jn-post">{props.xText}</p>
-              <p className={cx("jn-count", xLength > 280 && "is-over")}>{xLength}/280</p>
-            </>
+            <p className="jn-post">{props.xText}</p>
           ) : (
             <>
               <p className={cx("jn-post", "jn-post--caption", long && !expanded && "is-clamped")}>
@@ -327,53 +353,62 @@ function PostCardView(props: {
 
         {state.copied === "manual" ? <CopyBox text={caption} /> : null}
 
-        <div className="jn-actions">
-          <ActionButton
-            variant="x"
-            disabled={disabled}
-            done={state.opened}
-            onClick={() => fire("PostOnX", { draftId: props.draftId, text: props.xText })}
-          >
-            {state.opened ? <Check /> : <XLogo />}
-            {state.opened ? "Opened in X" : "Post on X"}
-          </ActionButton>
-          <ActionButton
-            variant="ig"
-            disabled={disabled}
-            done={state.copied === "ok"}
-            onClick={() => fire("CopyForIG", { draftId: props.draftId, caption })}
-          >
-            {state.copied === "ok" ? <Check /> : <InstagramLogo />}
-            {state.copied === "ok" ? "Copied" : "Copy for IG"}
-          </ActionButton>
+        <div className="jn-idea__foot">
+          <div className="jn-actions">
+            <ActionButton
+              variant="x"
+              disabled={disabled}
+              done={state.opened}
+              onClick={() => fire("PostOnX", { draftId: props.draftId, text: props.xText })}
+            >
+              {state.opened ? <Check /> : <XLogo />}
+              {state.opened ? "Opened in X" : "Post on X"}
+            </ActionButton>
+            <ActionButton
+              variant="ig"
+              disabled={disabled}
+              done={state.copied === "ok"}
+              onClick={() => fire("CopyForIG", { draftId: props.draftId, caption })}
+            >
+              {state.copied === "ok" ? <Check /> : <InstagramLogo />}
+              {state.copied === "ok" ? "Copied" : "Copy for IG"}
+            </ActionButton>
+          </div>
+
+          <div className="jn-more-row">
+            <ActionButton
+              variant="ghost"
+              disabled={disabled}
+              done={state.tweaked === "spicier"}
+              onClick={() => tweak("spicier")}
+            >
+              <Chili width={16} height={16} /> Spicier
+            </ActionButton>
+            <ActionButton
+              variant="ghost"
+              disabled={disabled}
+              done={state.tweaked === "shorter"}
+              onClick={() => tweak("shorter")}
+            >
+              <Scissors width={16} height={16} /> Shorter
+            </ActionButton>
+            <ActionButton
+              variant="ghost"
+              disabled={disabled}
+              label="Remove this idea"
+              onClick={() => fire("KillIdea", { draftId: props.draftId })}
+            >
+              <Close width={16} height={16} /> Kill
+            </ActionButton>
+          </div>
         </div>
 
-        <div className="jn-more-row">
-          <ActionButton
-            variant="ghost"
-            disabled={disabled}
-            done={state.tweaked === "spicier"}
-            onClick={() => tweak("spicier")}
-          >
-            <Chili width={16} height={16} /> Spicier
-          </ActionButton>
-          <ActionButton
-            variant="ghost"
-            disabled={disabled}
-            done={state.tweaked === "shorter"}
-            onClick={() => tweak("shorter")}
-          >
-            <Scissors width={16} height={16} /> Shorter
-          </ActionButton>
-          <ActionButton
-            variant="ghost"
-            disabled={disabled}
-            label="Remove this idea"
-            onClick={() => fire("KillIdea", { draftId: props.draftId })}
-          >
-            <Close width={16} height={16} /> Kill
-          </ActionButton>
-        </div>
+        {state.tweaked ? (
+          <p className="jn-tweaked" role="status">
+            <Sparkle width={14} height={14} />
+            Asked Claude for a {state.tweaked} version.
+          </p>
+        ) : null}
       </article>
     </div>
   );
@@ -409,42 +444,35 @@ function RuleProposalView({ observationKey, text }: { observationKey: string; te
   const answer = (decision: RuleDecision) => fire("AnswerRule", { observationKey, text, decision });
   const done = state === "accepted" || state === "rejected";
   const busy = state === "saving";
+  const disabled = streaming || view.preview || busy;
 
   return (
-    <section className={cx("jn-rule", done && "is-done")} aria-live="polite">
-      <div className="jn-rule__head">
-        <span className="jn-rule__icon" aria-hidden>
-          <Sparkle width={14} height={14} />
-        </span>
-        <span className="jn-rule__eyebrow">June noticed</span>
+    <section className={cx("jn-rule", done && "is-done")} aria-live="polite" aria-busy={busy}>
+      <div className="jn-rule__main">
+        <div className="jn-rule__head">
+          <span className="jn-rule__icon" aria-hidden>
+            <Sparkle width={13} height={13} />
+          </span>
+          <span className="jn-rule__eyebrow">June noticed</span>
+        </div>
+        <p className="jn-rule__text">{text}</p>
+        {state === "error" ? (
+          <p className="jn-rule__error">Couldn't save that. Try again.</p>
+        ) : null}
       </div>
-      <p className="jn-rule__text">{text}</p>
       {done ? (
         <p className="jn-rule__done">
           <Check width={16} height={16} /> {RULE_DONE[state]}
         </p>
       ) : (
-        <>
-          {state === "error" ? (
-            <p className="jn-rule__error">Couldn't save that. Try again.</p>
-          ) : null}
-          <div className="jn-rule__actions">
-            <ActionButton
-              variant="primary"
-              disabled={streaming || view.preview || busy}
-              onClick={() => answer("accept")}
-            >
-              Yes, keep it
-            </ActionButton>
-            <ActionButton
-              variant="secondary"
-              disabled={streaming || view.preview || busy}
-              onClick={() => answer("reject")}
-            >
-              No
-            </ActionButton>
-          </div>
-        </>
+        <div className="jn-rule__actions">
+          <ActionButton variant="primary" disabled={disabled} onClick={() => answer("accept")}>
+            {busy ? "Saving…" : "Yes, keep it"}
+          </ActionButton>
+          <ActionButton variant="secondary" disabled={disabled} onClick={() => answer("reject")}>
+            No thanks
+          </ActionButton>
+        </div>
       )}
     </section>
   );

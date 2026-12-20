@@ -95,6 +95,7 @@ export function previewOpenUI(args: Record<string, unknown> | undefined): string
   if (!drafts.length) return null;
   const rule = isRecord(args.ruleProposal) ? args.ruleProposal : null;
   return draftsToOpenUI({
+    preview: true,
     drafts,
     ruleProposal:
       rule && typeof rule.text === "string"

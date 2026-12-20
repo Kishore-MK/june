@@ -63,6 +63,15 @@ describe("June component library", () => {
     expect(html).toContain("Post on X");
     expect(html).toContain("Copy for IG");
     expect(html).toMatch(/Spicier[\s\S]*Shorter[\s\S]*Kill/);
+    // The platform toggle names what it shows, and the score reads as a score.
+    expect(html).toMatch(/role="tab"[^>]*>X post</);
+    expect(html).toMatch(/role="tab"[^>]*>IG caption</);
+    expect(html).toContain('class="jn-score__of">/10<');
+  });
+
+  it("confirms a Spicier or Shorter tap was sent to Claude", () => {
+    const html = render({ ...idleCardView, idea: () => ({ tweaked: "spicier" }) });
+    expect(html).toContain("Asked Claude for a spicier version.");
   });
 
   it("reflects what the creator did, from the view context", () => {

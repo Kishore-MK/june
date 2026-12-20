@@ -23,8 +23,10 @@
   --jn-accent: #d6582f;
   --jn-accent-2: #e9a23b;
   --jn-on-accent: #ffffff;
+  --jn-f-raise: 0%;
 }
 
+/* main.tsx sets data-theme from the OS until the host sends its theme. */
 :root[data-theme="dark"] {
   --jn-f-bg: #30302e;
   --jn-f-bg-soft: #262624;
@@ -43,28 +45,7 @@
   --jn-accent: #ff8a5c;
   --jn-accent-2: #ffc266;
   --jn-on-accent: #1d0f08;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme]) {
-    --jn-f-bg: #30302e;
-    --jn-f-bg-soft: #262624;
-    --jn-f-text: #faf9f5;
-    --jn-f-text-2: #c2c0b6;
-    --jn-f-text-3: #9c9a92;
-    --jn-f-border: rgb(222 220 209 / 0.15);
-    --jn-f-border-2: rgb(222 220 209 / 0.3);
-    --jn-f-inverse-bg: #faf9f5;
-    --jn-f-inverse-text: #141413;
-    --jn-f-success: #7ab948;
-    --jn-f-success-bg: #1b4614;
-    --jn-f-danger: #ee8884;
-    --jn-f-danger-bg: #602a28;
-    --jn-f-ring: rgb(250 249 245 / 0.7);
-    --jn-accent: #ff8a5c;
-    --jn-accent-2: #ffc266;
-    --jn-on-accent: #1d0f08;
-  }
+  --jn-f-raise: 13%;
 }
 
 :root {
@@ -89,6 +70,8 @@
     -apple-system,
     "Segoe UI",
     Roboto,
+    "Helvetica Neue",
+    Arial,
     sans-serif
   );
   --jn-radius: 16px;
@@ -96,6 +79,10 @@
   --jn-hairline: var(--border-width-regular, 0.5px);
   --jn-shadow: var(--shadow-hairline, 0 1px 2px 0 rgb(0 0 0 / 0.05));
   --jn-accent-soft: color-mix(in srgb, var(--jn-accent) 13%, var(--jn-bg));
+  /* A surface a step above the card: white in light, lifted grey in dark. */
+  --jn-raised: color-mix(in srgb, var(--jn-text) var(--jn-f-raise), var(--jn-bg));
+  --jn-skel-a: color-mix(in srgb, var(--jn-text) 8%, var(--jn-bg));
+  --jn-skel-b: color-mix(in srgb, var(--jn-text) 3%, var(--jn-bg));
   --jn-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
@@ -133,15 +120,15 @@ h2 {
 
 /* ---------- Shell ---------- */
 
+/* Inline, the card fills the host's column (Claude aligns it with the chat text). */
 .jn-root {
   width: 100%;
-  max-width: 640px;
-  margin: 0 auto;
   padding: 4px 2px 2px;
 }
 
 .jn-root[data-display-mode="fullscreen"] {
-  max-width: 720px;
+  max-width: 760px;
+  margin: 0 auto;
   padding: 20px 16px 32px;
 }
 
@@ -253,7 +240,10 @@ h2 {
 /* ---------- Idea card ---------- */
 
 .jn-collapse {
+  /* A size container so each idea lays its buttons out by its own width (see @container). */
+  container: jn-idea / inline-size;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: 1fr;
   transition:
     grid-template-rows 320ms var(--jn-ease),
@@ -265,6 +255,16 @@ h2 {
 
 .jn-collapse > * {
   min-height: 0;
+  min-width: 0;
+}
+
+.jn-collapse[hidden] {
+  display: none;
+}
+
+/* Model-written row layouts: an inline-size container has no intrinsic width, so give it one. */
+.jn-stack--row > .jn-collapse {
+  flex: 1 1 300px;
 }
 
 .jn-collapse.is-gone {
@@ -272,11 +272,7 @@ h2 {
   opacity: 0;
   margin-top: calc(var(--jn-gap, 12px) * -1);
   visibility: hidden;
-  transition:
-    grid-template-rows 320ms var(--jn-ease),
-    opacity 220ms ease,
-    margin 320ms var(--jn-ease),
-    visibility 0s linear 320ms;
+  transition-delay: 0s, 0s, 0s, 320ms;
 }
 
 .jn-collapse.is-gone > * {
@@ -303,7 +299,7 @@ h2 {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 14px 14px 8px;
+  padding: 14px 14px 6px;
   background: var(--jn-bg);
   border: var(--jn-hairline) solid var(--jn-border-2);
   border-radius: var(--jn-radius);
@@ -324,15 +320,15 @@ h2 {
 
 .jn-idea__num {
   flex: none;
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
   border-radius: 999px;
   display: grid;
   place-items: center;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 700;
-  color: var(--jn-text-2);
-  background: var(--jn-bg-soft);
+  color: var(--jn-text-3);
+  border: 1px solid var(--jn-border-2);
   font-variant-numeric: tabular-nums;
 }
 
@@ -376,19 +372,20 @@ h2 {
   background: var(--jn-success-bg);
 }
 
-/* Score ring */
+/* Score: a small ring plus "9/10", so it reads as a score at a glance */
 
 .jn-score {
   --jn-score-color: var(--jn-text-3);
-  position: relative;
   flex: none;
-  width: 38px;
-  height: 38px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px 0 7px;
   border-radius: 999px;
-  background: conic-gradient(
-    var(--jn-score-color) calc(var(--jn-score, 0) * 36deg),
-    color-mix(in srgb, var(--jn-text-3) 18%, transparent) 0
-  );
+  background: color-mix(in srgb, var(--jn-score-color) 14%, var(--jn-bg));
+  color: var(--jn-text);
+  line-height: 1;
 }
 
 .jn-score--hot {
@@ -399,54 +396,84 @@ h2 {
   --jn-score-color: var(--jn-accent-2);
 }
 
-.jn-score__num {
-  position: absolute;
-  inset: 3.5px;
+.jn-score__ring {
+  flex: none;
+  width: 15px;
+  height: 15px;
   border-radius: 999px;
-  display: grid;
-  place-items: center;
-  background: var(--jn-bg);
+  background: conic-gradient(
+    var(--jn-score-color) calc(var(--jn-score, 0) * 36deg),
+    color-mix(in srgb, var(--jn-score-color) 25%, transparent) 0
+  );
+  -webkit-mask: radial-gradient(circle, transparent 3.5px, #000 4px);
+  mask: radial-gradient(circle, transparent 3.5px, #000 4px);
+}
+
+.jn-score__num {
   font-size: 14px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 
-/* Platform toggle */
+.jn-score__of {
+  margin-left: 1px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--jn-text-3);
+}
+
+/* Platform toggle: 44px tap targets, the "on" pill drawn inside */
+
+.jn-idea__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
 
 .jn-seg {
   display: inline-flex;
-  align-self: flex-start;
-  gap: 2px;
-  padding: 3px;
+  flex: none;
   border-radius: 12px;
   background: var(--jn-bg-soft);
 }
 
 .jn-seg__btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 36px;
-  padding: 0 14px;
+  position: relative;
+  isolation: isolate;
+  min-height: 44px;
+  padding: 0 15px;
   border: 0;
-  border-radius: 9px;
+  border-radius: 12px;
   background: transparent;
   color: var(--jn-text-3);
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
+  transition: color 160ms ease;
+}
+
+.jn-seg__btn::before {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  z-index: -1;
+  border-radius: 9px;
   transition:
     background 160ms ease,
-    color 160ms ease,
     box-shadow 160ms ease;
 }
 
 .jn-seg__btn.is-on {
-  background: var(--jn-bg);
   color: var(--jn-text);
+}
+
+.jn-seg__btn.is-on::before {
+  background: var(--jn-raised);
   box-shadow:
-    0 1px 2px rgb(0 0 0 / 0.08),
-    0 0 0 var(--jn-hairline) var(--jn-border);
+    0 1px 2px rgb(0 0 0 / 0.1),
+    0 0 0 var(--jn-hairline) var(--jn-border-2);
 }
 
 /* Post text */
@@ -475,11 +502,11 @@ h2 {
 }
 
 .jn-count {
-  margin-top: 6px;
+  padding-right: 2px;
   font-size: 12px;
   color: var(--jn-text-3);
-  text-align: right;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .jn-count.is-over {
@@ -488,8 +515,10 @@ h2 {
 }
 
 .jn-more {
-  margin-top: 4px;
-  padding: 6px 0;
+  display: block;
+  min-height: 44px;
+  margin-bottom: -10px;
+  padding: 0 12px 0 0;
   border: 0;
   background: none;
   color: var(--jn-accent);
@@ -502,8 +531,8 @@ h2 {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  padding: 9px 11px;
-  border-radius: 12px;
+  padding: 8px 11px;
+  border-radius: 10px;
   background: var(--jn-bg-soft);
   color: var(--jn-text-2);
   font-size: 14px;
@@ -541,6 +570,12 @@ h2 {
 }
 
 /* ---------- Buttons ---------- */
+
+.jn-idea__foot {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
 
 .jn-actions {
   display: grid;
@@ -603,7 +638,7 @@ h2 {
     color-mix(in srgb, var(--jn-accent) 70%, var(--jn-accent-2))
   );
   color: var(--jn-on-accent);
-  box-shadow: 0 6px 14px -8px color-mix(in srgb, var(--jn-accent) 90%, transparent);
+  box-shadow: 0 4px 10px -6px color-mix(in srgb, var(--jn-accent) 90%, transparent);
 }
 
 .jn-btn--secondary {
@@ -627,6 +662,55 @@ h2 {
   margin: 0 -6px;
   padding-top: 4px;
   border-top: var(--jn-hairline) solid var(--jn-border);
+}
+
+.jn-tweaked {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: -2px 2px 8px;
+  color: var(--jn-text-3);
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.jn-tweaked svg {
+  flex: none;
+  color: var(--jn-accent);
+}
+
+/* Wide ideas (desktop chat column): primary and secondary actions share one row. */
+@container jn-idea (min-width: 560px) {
+  .jn-idea {
+    padding-bottom: 14px;
+  }
+
+  .jn-idea__foot {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .jn-actions {
+    flex: none;
+    grid-template-columns: repeat(2, minmax(148px, auto));
+  }
+
+  .jn-more-row {
+    display: flex;
+    margin: 0 -6px 0 0;
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  .jn-more-row .jn-btn--ghost {
+    padding: 0 12px;
+  }
+
+  .jn-tweaked {
+    margin-bottom: 0;
+  }
 }
 
 .jn-btn--ghost {
@@ -661,37 +745,41 @@ h2 {
 
 /* ---------- Rule proposal ---------- */
 
+/* Text and buttons share a row when there is room, and stack on phones (no media query). */
 .jn-rule {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 14px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 12px 14px 14px;
   border-radius: var(--jn-radius);
   border: var(--jn-hairline) solid color-mix(in srgb, var(--jn-accent) 35%, transparent);
-  background:
-    radial-gradient(
-      120% 140% at 0% 0%,
-      color-mix(in srgb, var(--jn-accent-2) 20%, transparent),
-      transparent 60%
-    ),
-    linear-gradient(
-      135deg,
-      var(--jn-accent-soft),
-      color-mix(in srgb, var(--jn-accent-2) 8%, var(--jn-bg))
-    );
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--jn-accent-2) 20%, var(--jn-bg)),
+    var(--jn-accent-soft) 55%
+  );
   animation: jn-rise 420ms var(--jn-ease) both;
+}
+
+.jn-rule__main {
+  display: flex;
+  flex: 999 1 280px;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
 }
 
 .jn-rule__head {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
 }
 
 .jn-rule__icon {
-  width: 22px;
-  height: 22px;
-  border-radius: 7px;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
   display: grid;
   place-items: center;
   color: #fff;
@@ -707,7 +795,7 @@ h2 {
 }
 
 .jn-rule__text {
-  font-size: 17px;
+  font-size: 16px;
   line-height: 1.4;
   font-weight: 600;
   letter-spacing: -0.01em;
@@ -715,13 +803,14 @@ h2 {
 
 .jn-rule__actions {
   display: grid;
-  grid-template-columns: 1.4fr 1fr;
+  flex: 1 0 236px;
+  grid-template-columns: 1.3fr 1fr;
   gap: 8px;
-  margin-top: 4px;
 }
 
 .jn-rule__done {
   display: flex;
+  flex: 1 0 auto;
   align-items: center;
   gap: 8px;
   color: var(--jn-success);
@@ -741,19 +830,14 @@ h2 {
 
 /* ---------- States ---------- */
 
-.jn-skel-lines {
-  flex: 1;
-  gap: 8px;
-}
-
 .jn-skel {
   display: block;
   border-radius: 8px;
   background: linear-gradient(
     90deg,
-    var(--jn-bg-soft) 25%,
-    color-mix(in srgb, var(--jn-bg-soft) 40%, var(--jn-bg)) 50%,
-    var(--jn-bg-soft) 75%
+    var(--jn-skel-a) 25%,
+    var(--jn-skel-b) 50%,
+    var(--jn-skel-a) 75%
   );
   background-size: 200% 100%;
   animation: jn-shimmer 1.4s linear infinite;
@@ -785,20 +869,36 @@ h2 {
 }
 
 .jn-error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
   padding: 14px;
   border-radius: var(--jn-radius);
+  border: var(--jn-hairline) solid color-mix(in srgb, var(--jn-danger) 30%, transparent);
   background: var(--jn-danger-bg);
-  color: var(--jn-danger);
 }
 
 .jn-error__title {
+  color: var(--jn-danger);
+  font-size: 16px;
   font-weight: 600;
 }
 
 .jn-error__text {
-  margin-top: 4px;
-  font-size: 14px;
+  color: var(--jn-text);
+  font-size: 15px;
+}
+
+.jn-error__detail {
+  color: var(--jn-text-2);
+  font-size: 13px;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.jn-error__retry {
+  margin-top: 8px;
 }
 
 /* ---------- Footer ---------- */
@@ -808,8 +908,8 @@ h2 {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-top: 6px;
-  padding: 2px 2px 0;
+  margin-top: 4px;
+  padding: 0 2px;
   color: var(--jn-text-3);
   font-size: 12px;
 }
@@ -837,8 +937,8 @@ h2 {
   align-items: center;
   gap: 6px;
   flex: none;
-  min-height: 40px;
-  padding: 0 10px;
+  min-height: 44px;
+  padding: 0 8px;
   border: 0;
   border-radius: 10px;
   background: transparent;
@@ -857,20 +957,26 @@ h2 {
 
 /* ---------- Focus ---------- */
 
-.jn-root :is(.jn-btn, .jn-seg__btn, .jn-more, .jn-footer__btn):focus-visible {
+.jn-root :is(.jn-btn, .jn-seg__btn, .jn-more, .jn-footer__btn, .jn-copybox__area):focus-visible {
   outline: 2px solid var(--jn-ring);
   outline-offset: 2px;
 }
 
 /* ---------- Narrow screens ---------- */
 
-@media (max-width: 380px) {
+@media (max-width: 340px) {
   .jn-actions {
     grid-template-columns: 1fr;
   }
+}
 
+@media (max-width: 400px) {
   .jn-post {
     font-size: 16px;
+  }
+
+  .jn-btn {
+    padding: 0 10px;
   }
 }
 
@@ -907,17 +1013,9 @@ h2 {
   .jn-skel,
   .jn-mark--pulse,
   .jn-btn,
-  .jn-seg__btn {
+  .jn-seg__btn,
+  .jn-seg__btn::before {
     animation: none;
     transition: none;
   }
-}
-
-.jn-sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
 }

@@ -18,7 +18,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { draftsToOpenUI } from "@/card/openui-lang";
+import { draftsToOpenUI, PREVIEW_SUBTITLE, PREVIEW_TITLE } from "@/card/openui-lang";
 import { type CardView, CardViewContext } from "./card-context";
 import { Collapse, Expand, Sparkle } from "./icons";
 import { juneLibrary } from "./library";
@@ -131,6 +131,10 @@ export function JuneCard({ app, store, onAction }: JuneCardProps) {
 
   const displayMode = host.displayMode ?? "inline";
   const canFull = host.availableDisplayModes?.includes("fullscreen") ?? false;
+  // On an error the half-streamed preview would look tappable but isn't saved: show only the error.
+  const showCard = code !== null && phase !== "error";
+  const ask = (humanFriendlyMessage: string) =>
+    void onAction({ type: "continue_conversation", params: {}, humanFriendlyMessage });
 
   return (
     <main
@@ -140,7 +144,7 @@ export function JuneCard({ app, store, onAction }: JuneCardProps) {
       data-platform={host.platform ?? "web"}
       style={style}
     >
-      {code ? (
+      {showCard ? (
         <CardViewContext.Provider value={view}>
           <Renderer
             library={juneLibrary}
@@ -158,24 +162,19 @@ export function JuneCard({ app, store, onAction }: JuneCardProps) {
         <Skeleton />
       ) : null}
 
-      {allCleared ? (
-        <AllClear
-          onAsk={() =>
-            void onAction({
-              type: "continue_conversation",
-              params: {},
-              humanFriendlyMessage: "Give me 3 fresh post ideas with June.",
-            })
-          }
+      {allCleared ? <AllClear onAsk={() => ask("Give me 3 fresh post ideas with June.")} /> : null}
+
+      {phase === "error" ? (
+        <ErrorPanel
+          message={state.error}
+          onRetry={() => ask("June's card didn't load. Please show my post ideas again.")}
         />
       ) : null}
-
-      {phase === "error" ? <ErrorPanel message={state.error} /> : null}
       {phase === "cancelled" && !code ? (
         <p className="jn-note">This card was cancelled. Ask June again when you're ready.</p>
       ) : null}
 
-      {code ? (
+      {showCard ? (
         <footer className="jn-footer">
           <span className="jn-brand">
             <span className="jn-brand__dot" aria-hidden />
@@ -208,29 +207,30 @@ export function JuneCard({ app, store, onAction }: JuneCardProps) {
 export function Skeleton() {
   return (
     <div className="jn-stack jn-gap-m" aria-busy="true">
-      <p className="jn-sr-only">June is getting your ideas…</p>
       <div className="jn-header">
         <span className="jn-mark jn-mark--pulse" aria-hidden>
           <Sparkle width={16} height={16} />
         </span>
-        <div className="jn-header__text jn-skel-lines">
-          <span className="jn-skel" style={{ width: "55%", height: 18 }} />
-          <span className="jn-skel" style={{ width: "35%", height: 12 }} />
+        <div className="jn-header__text">
+          <p className="jn-title" role="status">
+            {PREVIEW_TITLE}
+          </p>
+          <p className="jn-subtitle">{PREVIEW_SUBTITLE}</p>
         </div>
       </div>
       {[0, 1].map((i) => (
-        <div key={i} className="jn-idea jn-idea--skel">
+        <div key={i} className="jn-idea jn-idea--skel" aria-hidden>
           <div className="jn-idea__top">
-            <span className="jn-skel" style={{ width: 92, height: 28, borderRadius: 999 }} />
+            <span className="jn-skel" style={{ width: 110, height: 28, borderRadius: 999 }} />
             <span className="jn-spacer" />
-            <span className="jn-skel" style={{ width: 36, height: 36, borderRadius: 999 }} />
+            <span className="jn-skel" style={{ width: 64, height: 28, borderRadius: 999 }} />
           </div>
           <span className="jn-skel" style={{ width: "100%", height: 14 }} />
           <span className="jn-skel" style={{ width: "86%", height: 14 }} />
           <span className="jn-skel" style={{ width: "60%", height: 14 }} />
           <div className="jn-actions">
-            <span className="jn-skel" style={{ height: 44, borderRadius: 12 }} />
-            <span className="jn-skel" style={{ height: 44, borderRadius: 12 }} />
+            <span className="jn-skel" style={{ height: 46, borderRadius: 12 }} />
+            <span className="jn-skel" style={{ height: 46, borderRadius: 12 }} />
           </div>
         </div>
       ))}
@@ -253,11 +253,15 @@ function AllClear({ onAsk }: { onAsk: () => void }) {
   );
 }
 
-function ErrorPanel({ message }: { message: string | null }) {
+function ErrorPanel({ message, onRetry }: { message: string | null; onRetry: () => void }) {
   return (
     <section className="jn-error" role="alert">
-      <p className="jn-error__title">June couldn't draw this card</p>
-      <p className="jn-error__text">{message || "Something went wrong. Ask June again."}</p>
+      <p className="jn-error__title">June couldn't show these ideas</p>
+      <p className="jn-error__text">Claude can fix this. Tap Try again, or just ask.</p>
+      {message ? <p className="jn-error__detail">{message}</p> : null}
+      <button type="button" className="jn-btn jn-btn--secondary jn-error__retry" onClick={onRetry}>
+        Try again
+      </button>
     </section>
   );
 }
