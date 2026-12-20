@@ -1,0 +1,20 @@
+# Local infrastructure. Start with: docker compose -f docker/compose.yaml up -d
+# Postgres listens on 127.0.0.1:5433 only. Each worktree/agent may use its own database via JUNE_DB.
+name: june-infra
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: june
+      POSTGRES_PASSWORD: june
+      POSTGRES_DB: june
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - june_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U june"]
+      interval: 3s
+      retries: 20
+volumes:
+  june_pg:
