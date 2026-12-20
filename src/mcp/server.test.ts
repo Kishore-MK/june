@@ -5,8 +5,11 @@
  */
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { McpServer } from "@modelcontextprotocol/server";
+import { inArray } from "drizzle-orm";
 import { createMcpHandler } from "mcp-handler";
 import { afterAll, describe, expect, it } from "vitest";
+import { DEV_CREATOR_HEADER, withJuneAuth } from "@/auth";
+import { upsertCreator } from "@/auth/creators";
 import {
   CARD_RESOURCE_URI,
   CardMeta,
@@ -15,17 +18,18 @@ import {
   TOOL_NAMES,
   TodayOutput,
 } from "@/core/contracts";
+import { db } from "@/db/client";
+import { creators } from "@/db/schema";
 import { questionWinsFixture } from "@/learn/__fixtures__/posts";
 import {
   cleanupCreators,
   closeDb,
+  FAKE_KEY,
   fakeCard,
   fakeMonid,
   hasDb,
-  makeCreator,
   testDb,
 } from "./__fixtures__/harness";
-import type { CreatorRecord } from "./ctx";
 import { type RegisterOptions, registerJuneTools, SERVER_INSTRUCTIONS } from "./server";
 
 async function connect(opts: RegisterOptions, creatorId?: string) {
@@ -185,32 +189,60 @@ describe("registerJuneTools", () => {
   });
 });
 
-describe.skipIf(!hasDb)("round trip with Postgres", () => {
-  const db = testDb();
+describe.skipIf(!hasDb)("round trip through withJuneAuth and Postgres", () => {
+  const tdb = testDb();
+  const createdIds: string[] = [];
   afterAll(async () => {
-    await cleanupCreators(db);
+    if (createdIds.length > 0) await tdb.delete(creators).where(inArray(creators.id, createdIds));
+    await cleanupCreators(tdb);
     await closeDb();
+    await db().$client.end({ timeout: 5 });
   });
 
-  function optsFor(creator: CreatorRecord): RegisterOptions {
-    return {
-      db,
-      card: fakeCard(),
-      loadCreator: async (id) => (id === creator.id ? creator : null),
-      monidFor: fakeMonid({ x: questionWinsFixture() }).monidFor,
-      cardToolMeta: () => ({}),
-    };
+  /** The production wiring (route.ts) with the dev header instead of OAuth, and fake Monid/card. */
+  async function connectAuthed(creatorId: string | null) {
+    const handler = withJuneAuth(
+      createMcpHandler(
+        (server) =>
+          registerJuneTools(server, {
+            card: fakeCard(),
+            monidFor: fakeMonid({ x: questionWinsFixture() }).monidFor,
+            cardToolMeta: () => ({}),
+          }),
+        { serverInfo: { name: "june", version: "0.1.0" }, instructions: SERVER_INSTRUCTIONS },
+      ),
+      { devAuth: true },
+    );
+    const client = new Client({ name: "june-test", version: "0.0.0" });
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL("http://localhost/mcp"), {
+        fetch: (url, init) => {
+          const req = new Request(url, init);
+          if (creatorId) req.headers.set(DEV_CREATOR_HEADER, creatorId);
+          return handler(req);
+        },
+      }),
+    );
+    return client;
   }
 
-  it("runs today → remember → show through the MCP protocol", async () => {
-    const creator = await makeCreator(db);
-    const client = await connect(optsFor(creator), creator.id);
+  it("refuses to connect without credentials", async () => {
+    await expect(connectAuthed(null)).rejects.toThrow();
+  });
+
+  it("runs today → remember → show → mark with the real auth glue", async () => {
+    // A real creator row with an encrypted fake key, so the default loadCreator decrypts it.
+    const { id } = await upsertCreator({ monidApiKey: FAKE_KEY, xHandle: "demo_x" });
+    createdIds.push(id);
+    const client = await connectAuthed(id);
 
     const today = await client.callTool({ name: TOOL_NAMES.today, arguments: {} });
-    expect(today.isError).toBeFalsy();
+    expect(today.isError, firstText(today)).toBeFalsy();
     const bundle = TodayOutput.parse(today.structuredContent);
     expect(bundle.needsVoice).toBe(true);
+    expect(bundle.creator).toEqual({ x: "demo_x", instagram: null });
     expect(firstText(today).length).toBeLessThan(8000);
+    expect(firstText(today)).not.toContain(FAKE_KEY);
 
     const remember = await client.callTool({
       name: TOOL_NAMES.remember,
@@ -241,7 +273,7 @@ describe.skipIf(!hasDb)("round trip with Postgres", () => {
         },
       },
     });
-    expect(show.isError).toBeFalsy();
+    expect(show.isError, firstText(show)).toBeFalsy();
     const out = ShowOutput.parse(show.structuredContent);
     const meta = CardMeta.parse(show._meta);
     expect(meta.drafts.map((d) => d.id)).toEqual(out.draftIds);
@@ -253,6 +285,14 @@ describe.skipIf(!hasDb)("round trip with Postgres", () => {
       arguments: { draftId: out.draftIds[0], action: "copied_ig" },
     });
     expect(mark.structuredContent).toMatchObject({ ok: true, status: "copied_ig" });
+    await client.close();
+  });
+
+  it("gives an unknown creator the reconnect hint", async () => {
+    const client = await connectAuthed("22222222-2222-4222-8222-222222222222");
+    const res = await client.callTool({ name: TOOL_NAMES.today, arguments: {} });
+    expect(res.isError).toBe(true);
+    expect(firstText(res)).toContain("reconnect June");
     await client.close();
   });
 });

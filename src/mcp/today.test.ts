@@ -238,6 +238,18 @@ describe.skipIf(!hasDb)("june_today", () => {
     expect(errorText(await juneToday(ctx, {}))).toBe(RECONNECT);
   });
 
+  it("tells the model to reconnect when the creator's key cannot be loaded", async () => {
+    const creator = await makeCreator(db);
+    const ctx = makeCtx(db, creator, {
+      loadCreator: async () => {
+        throw new Error("June doesn't know this account any more. Reconnect June in Claude.");
+      },
+    });
+    expect(errorText(await juneToday(ctx, {}))).toBe(RECONNECT);
+    const ghost = makeCtx(db, { ...creator, id: "00000000-0000-4000-8000-000000000000" });
+    expect(errorText(await juneToday(ghost, {}))).toBe(RECONNECT);
+  });
+
   it("rejects an oversized focus with a fix", async () => {
     const creator = await makeCreator(db);
     const text = errorText(await juneToday(makeCtx(db, creator), { focus: "x".repeat(201) }));

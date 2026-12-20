@@ -4,6 +4,7 @@
  * `creatorId` always comes from the verified token (auth), never from tool input.
  */
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
+import type { LoadedCreator } from "@/auth";
 import type { CardMeta } from "@/core/contracts";
 import type * as schema from "@/db/schema";
 import type { MonidClient, MonidCtx } from "@/monid";
@@ -11,12 +12,7 @@ import type { MonidClient, MonidCtx } from "@/monid";
 export type JuneDb = PostgresJsDatabase<typeof schema>;
 
 /** What auth's `loadCreator(creatorId)` returns. `monidApiKey` is decrypted: never log or return it. */
-export interface CreatorRecord {
-  id: string;
-  xHandle: string | null;
-  igHandle: string | null;
-  monidApiKey: string;
-}
+export type CreatorRecord = LoadedCreator;
 
 /** The server half of the card (src/card). */
 export interface CardFns {
@@ -27,6 +23,7 @@ export interface CardFns {
 
 export interface ToolDeps {
   db: JuneDb;
+  /** auth's loadCreator: throws (with a reconnect hint, never the key) for an unknown creator. */
   loadCreator(creatorId: string): Promise<CreatorRecord | null>;
   monidFor(ctx: MonidCtx): MonidClient;
   card: CardFns;

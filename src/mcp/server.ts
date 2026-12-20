@@ -13,7 +13,7 @@ import type { McpUiToolMeta } from "@modelcontextprotocol/ext-apps";
 import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import type { McpServer, ServerContext } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import * as auth from "@/auth";
+import { creatorIdFrom, loadCreator } from "@/auth";
 import * as card from "@/card";
 import {
   CARD_RESOURCE_URI,
@@ -27,14 +27,7 @@ import {
 } from "@/core/contracts";
 import { db } from "@/db/client";
 import { monidFor } from "@/monid";
-import {
-  type CardFns,
-  type CreatorRecord,
-  fail,
-  type ToolCtx,
-  type ToolDeps,
-  type ToolResult,
-} from "./ctx";
+import { type CardFns, fail, type ToolCtx, type ToolDeps, type ToolResult } from "./ctx";
 import { MarkOutput, RememberToolInput, UiGuideInput, UiGuideOutput } from "./schemas";
 import { juneMark } from "./tools/mark";
 import { juneRemember } from "./tools/remember";
@@ -68,14 +61,6 @@ const NOT_SIGNED_IN =
 
 const UUID = z.string().uuid();
 
-/** auth's loadCreator, looked up at call time so this module builds before feat/auth lands. */
-const LOAD_CREATOR_EXPORT = "loadCreator";
-async function authLoadCreator(creatorId: string): Promise<CreatorRecord | null> {
-  const fn = (auth as unknown as Record<string, unknown>)[LOAD_CREATOR_EXPORT];
-  if (typeof fn !== "function") throw new Error("auth.loadCreator is not available");
-  return (fn as (id: string) => Promise<CreatorRecord | null>)(creatorId);
-}
-
 /** The card's functions, called lazily: the stubs throw until feat/card-ui lands. */
 const cardFns: CardFns = {
   draftsToOpenUI: (meta) => card.draftsToOpenUI(meta),
@@ -91,7 +76,7 @@ export interface RegisterOptions extends Partial<ToolDeps> {
 function resolveDeps(o: RegisterOptions): ToolDeps {
   return {
     db: o.db ?? db(),
-    loadCreator: o.loadCreator ?? authLoadCreator,
+    loadCreator: o.loadCreator ?? loadCreator,
     monidFor: o.monidFor ?? monidFor,
     card: o.card ?? cardFns,
     now: o.now ?? (() => new Date()),
@@ -110,7 +95,7 @@ function bind<T>(name: string, handler: Handler<T>, opts: RegisterOptions) {
   return async (input: unknown, sctx: ServerContext): Promise<ToolResult<T>> => {
     let creatorId: string;
     try {
-      creatorId = auth.creatorIdFrom(sctx.http?.authInfo);
+      creatorId = creatorIdFrom(sctx.http?.authInfo);
     } catch {
       return fail(NOT_SIGNED_IN);
     }
@@ -127,7 +112,7 @@ function bind<T>(name: string, handler: Handler<T>, opts: RegisterOptions) {
 }
 
 /** Tool `_meta` for tools that render the card: the card's meta with ui.resourceUri set. */
-function cardMetaFor(opts: RegisterOptions, extra: Partial<McpUiToolMeta> = {}) {
+function cardMetaFor(opts: RegisterOptions) {
   let base: Record<string, unknown> = {};
   try {
     base = (opts.cardToolMeta ?? card.cardToolMeta)() ?? {};
@@ -135,7 +120,7 @@ function cardMetaFor(opts: RegisterOptions, extra: Partial<McpUiToolMeta> = {}) 
     // feat/card-ui not merged yet: fall back to the bare resource link.
   }
   const ui = (typeof base.ui === "object" && base.ui !== null ? base.ui : {}) as McpUiToolMeta;
-  return { ...base, ui: { ...ui, ...extra, resourceUri: CARD_RESOURCE_URI } };
+  return { ...base, ui: { ...ui, resourceUri: CARD_RESOURCE_URI } };
 }
 
 /** Registers June's 5 tools. Order and definitions stay stable (prompt caches, re-approval). */

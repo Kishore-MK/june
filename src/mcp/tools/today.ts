@@ -24,10 +24,10 @@ import {
   vsMedian,
 } from "@/learn";
 import type { MonidClient } from "@/monid";
-import { fail, ok, RECONNECT, type ToolCtx, type ToolResult } from "../ctx";
+import { type CreatorRecord, fail, ok, RECONNECT, type ToolCtx, type ToolResult } from "../ctx";
 import { fitToday } from "./budget";
 import { buildNext } from "./next";
-import { activeRules, decidedKeys, loadVoice } from "./queries";
+import { activeRules, creatorHandles, decidedKeys, loadVoice } from "./queries";
 
 /** Drafts shown in the last 14 days are checked against fresh posts (plans/04). */
 export const MATCH_WINDOW_DAYS = 14;
@@ -111,10 +111,17 @@ export async function juneToday(ctx: ToolCtx, input: unknown): Promise<ToolResul
     );
   }
 
-  const creator = await ctx.loadCreator(ctx.creatorId);
-  if (!creator || creator.id !== ctx.creatorId) return fail(RECONNECT);
-
   const { db, creatorId } = ctx;
+  // Existence is checked with a plain query, so a database error surfaces as an internal error
+  // while an unknown creator, or a key that no longer decrypts, gets the reconnect hint.
+  if (!(await creatorHandles(db, creatorId))) return fail(RECONNECT);
+  let creator: CreatorRecord | null;
+  try {
+    creator = await ctx.loadCreator(creatorId);
+  } catch {
+    creator = null;
+  }
+  if (!creator || creator.id !== creatorId) return fail(RECONNECT);
   const [voice, rules, decided] = await Promise.all([
     loadVoice(db, creatorId),
     activeRules(db, creatorId),
