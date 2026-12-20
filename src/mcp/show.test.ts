@@ -1,0 +1,199 @@
+import { eq } from "drizzle-orm";
+import { afterAll, describe, expect, it } from "vitest";
+import { CardMeta, type DraftInput, ShowOutput } from "@/core/contracts";
+import { drafts, rules } from "@/db/schema";
+import {
+  cleanupCreators,
+  closeDb,
+  fakeCard,
+  hasDb,
+  makeCreator,
+  makeCtx,
+  testDb,
+} from "./__fixtures__/harness";
+import { RECONNECT, type ToolResult } from "./ctx";
+import { idemKey, juneShow } from "./tools/show";
+
+const DRAFTS: DraftInput[] = [
+  {
+    xText: "Hot take: the best dev tool is the one you delete. What did you remove this week?",
+    igCaption: "Less is more.\n\nWhat did you remove this week?\n\n#devtools #buildinpublic",
+    trend: "dev tools",
+    why: "Rides the dev tools trend and invites replies",
+    score: 8,
+  },
+  {
+    xText: "I shipped a tiny CLI today. 40 lines, saves me 10 minutes a day.",
+    igCaption: "Tiny tools, big wins.\n\n#indiehacker",
+    trend: "evergreen",
+    why: "Personal story with a concrete number",
+    score: 7,
+  },
+  {
+    xText: "What's one tool you'd never give up?",
+    igCaption: "Tell me your one tool 👇",
+    trend: "evergreen",
+    why: "Easy to answer, invites replies",
+    score: 6,
+  },
+];
+
+function success<T>(r: ToolResult<T>) {
+  if (r.isError) throw new Error(`expected success, got: ${r.content[0]?.text}`);
+  return r;
+}
+
+function errorText<T>(r: ToolResult<T>): string {
+  if (!r.isError) throw new Error("expected an error result");
+  return r.content[0]?.text ?? "";
+}
+
+describe("idemKey", () => {
+  it("depends on the creator and both texts only", () => {
+    const d = DRAFTS[0] as DraftInput;
+    expect(idemKey("a", d)).toBe(idemKey("a", { ...d }));
+    expect(idemKey("a", d)).not.toBe(idemKey("b", d));
+    expect(idemKey("a", d)).not.toBe(idemKey("a", { ...d, igCaption: "other" }));
+    expect(idemKey("a", d)).toMatch(/^[0-9a-f]{64}$/);
+  });
+});
+
+describe.skipIf(!hasDb)("june_show", () => {
+  const db = testDb();
+  afterAll(async () => {
+    await cleanupCreators(db);
+    await closeDb();
+  });
+
+  it("stores drafts and returns the card in _meta", async () => {
+    const creator = await makeCreator(db);
+    const card = fakeCard();
+    const res = success(await juneShow(makeCtx(db, creator, { card }), { drafts: DRAFTS }));
+    const out = ShowOutput.parse(res.structuredContent);
+    expect(out.draftIds).toHaveLength(3);
+    expect(out.usedCustomLayout).toBe(false);
+    expect(out.layoutErrors).toEqual([]);
+
+    const meta = CardMeta.parse(res._meta);
+    expect(meta.openui).toBe("root = Stack([]) // 3");
+    expect(meta.drafts.map((d) => d.id)).toEqual(out.draftIds);
+    expect(meta.drafts.every((d) => d.status === "shown")).toBe(true);
+    expect(meta.creator).toEqual({ x: "demo_x", instagram: "demo_ig" });
+    expect(card.draftsToOpenUI).toHaveBeenCalledOnce();
+    expect(card.draftsToOpenUI.mock.calls[0]?.[0]).not.toHaveProperty("openui");
+
+    expect(res.content).toHaveLength(1);
+    expect(res.content[0]?.text).not.toContain("\n");
+    expect(res.content[0]?.text).toContain("Showing 3 drafts");
+    // The model-facing result stays tiny; the drafts travel in _meta.
+    expect(JSON.stringify(res.structuredContent).length).toBeLessThan(400);
+
+    const rows = await db.select().from(drafts).where(eq(drafts.creatorId, creator.id));
+    expect(rows).toHaveLength(3);
+  });
+
+  it("is idempotent: the same drafts shown again (even concurrently) are one row each", async () => {
+    const creator = await makeCreator(db);
+    const ctx = makeCtx(db, creator);
+    const first = success(await juneShow(ctx, { drafts: DRAFTS }));
+    const [again, concurrent] = await Promise.all([
+      juneShow(ctx, { drafts: DRAFTS }),
+      juneShow(ctx, { drafts: [...DRAFTS].reverse() }),
+    ]);
+    expect(success(again).structuredContent.draftIds).toEqual(first.structuredContent.draftIds);
+    expect(success(concurrent).structuredContent.draftIds).toEqual(
+      [...first.structuredContent.draftIds].reverse(),
+    );
+    const dup = success(await juneShow(ctx, { drafts: [DRAFTS[0], DRAFTS[0]] }));
+    expect(dup.structuredContent.draftIds).toEqual([first.structuredContent.draftIds[0]]);
+
+    const rows = await db.select().from(drafts).where(eq(drafts.creatorId, creator.id));
+    expect(rows).toHaveLength(3);
+  });
+
+  it("keeps creators apart: the same text for another creator is a new draft", async () => {
+    const a = await makeCreator(db);
+    const b = await makeCreator(db);
+    const ra = success(await juneShow(makeCtx(db, a), { drafts: [DRAFTS[0]] }));
+    const rb = success(await juneShow(makeCtx(db, b), { drafts: [DRAFTS[0]] }));
+    expect(ra.structuredContent.draftIds[0]).not.toBe(rb.structuredContent.draftIds[0]);
+  });
+
+  it("uses a valid custom layout", async () => {
+    const creator = await makeCreator(db);
+    const layout = 'root = Stack([CardHeader("Week plan", "3 ideas")])';
+    const res = success(await juneShow(makeCtx(db, creator), { drafts: DRAFTS, layout }));
+    expect(res.structuredContent.usedCustomLayout).toBe(true);
+    expect(CardMeta.parse(res._meta).openui).toBe(layout);
+  });
+
+  it("falls back to the default card and returns layout errors", async () => {
+    const creator = await makeCreator(db);
+    const card = fakeCard();
+    const res = success(
+      await juneShow(makeCtx(db, creator, { card }), { drafts: DRAFTS, layout: "nonsense(" }),
+    );
+    expect(res.structuredContent.usedCustomLayout).toBe(false);
+    expect(res.structuredContent.layoutErrors).toEqual(["line 1: expected root = …"]);
+    expect(CardMeta.parse(res._meta).openui).toBe("root = Stack([]) // 3");
+    expect(res.content[0]?.text).toContain("june_ui_guide");
+  });
+
+  it("falls back when the layout check itself fails", async () => {
+    const creator = await makeCreator(db);
+    const card = fakeCard({
+      validateOpenUI: () => {
+        throw new Error("boom");
+      },
+    });
+    const res = success(
+      await juneShow(makeCtx(db, creator, { card }), { drafts: DRAFTS, layout: "root = x" }),
+    );
+    expect(res.structuredContent.usedCustomLayout).toBe(false);
+    expect(res.structuredContent.layoutErrors).toHaveLength(1);
+  });
+
+  it("says how to recover when the card cannot be built", async () => {
+    const creator = await makeCreator(db);
+    const card = fakeCard({
+      draftsToOpenUI: () => {
+        throw new Error("not implemented");
+      },
+    });
+    const text = errorText(await juneShow(makeCtx(db, creator, { card }), { drafts: DRAFTS }));
+    expect(text).toContain("plain text");
+  });
+
+  it("passes a rule proposal to the card unless the creator already decided it", async () => {
+    const creator = await makeCreator(db);
+    const ctx = makeCtx(db, creator);
+    const ruleProposal = { observationKey: "x:ends_with_question", text: "End with a question." };
+    const fresh = success(await juneShow(ctx, { drafts: DRAFTS, ruleProposal }));
+    expect(CardMeta.parse(fresh._meta).ruleProposal).toEqual(ruleProposal);
+
+    await db.insert(rules).values({
+      creatorId: creator.id,
+      text: "End with a question.",
+      status: "rejected",
+      observationKey: "x:ends_with_question",
+    });
+    const decided = success(await juneShow(ctx, { drafts: DRAFTS, ruleProposal }));
+    expect(CardMeta.parse(decided._meta).ruleProposal).toBeUndefined();
+    expect(decided.content[0]?.text).toContain("already decided");
+  });
+
+  it("rejects invalid drafts with a fixable message", async () => {
+    const creator = await makeCreator(db);
+    const tooLong = { ...DRAFTS[0], xText: "a".repeat(281) };
+    const text = errorText(await juneShow(makeCtx(db, creator), { drafts: [tooLong] }));
+    expect(text).toContain("drafts.0.xText");
+    expect(text).toContain("≤ 280");
+    expect(errorText(await juneShow(makeCtx(db, creator), { drafts: [] }))).toContain("1–3 drafts");
+  });
+
+  it("tells the model to reconnect for an unknown creator", async () => {
+    const creator = await makeCreator(db);
+    const ghost = { ...creator, id: "00000000-0000-4000-8000-000000000000" };
+    expect(errorText(await juneShow(makeCtx(db, ghost), { drafts: DRAFTS }))).toBe(RECONNECT);
+  });
+});
