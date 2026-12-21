@@ -76,7 +76,7 @@ export function warningFor(platform: Platform, what: "posts" | "trends", failure
   const p = platform === "x" ? "x" : "instagram";
   switch (failure.kind) {
     case "unauthorized":
-      return "Your Monid key stopped working; reconnect June";
+      return "Monid stopped accepting June's sign-in; reconnect Monid in the June dashboard";
     case "forbidden":
       return "Your Monid key can't run endpoints (missing runs:create or runs:get scope); make a new key at app.monid.ai and reconnect June";
     case "insufficient_funds":
