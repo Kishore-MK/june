@@ -444,7 +444,7 @@ describe("Formats: picker, plans, frames and Make (plans/13)", () => {
     expect(html).toContain("16:9 · 20–90 s");
   });
 
-  it("video plan shows the hook, beats as m:ss with SAY/SHOW and source tags SCREEN/FILM/AI/CARD", () => {
+  it("video plan shows the hook, beats as m:ss with Say/Show and source tags Screen/Film/AI/Card", () => {
     const html = renderToStaticMarkup(
       <VideoPlanView
         format="demo_video"
@@ -456,9 +456,9 @@ describe("Formats: picker, plans, frames and Make (plans/13)", () => {
     expect(html).toContain("I tried to break my own support agent.");
     expect(html).toContain("Trying to break my agent");
     expect(html).toMatch(/0:00<[\s\S]*?0:03<[\s\S]*?0:18<[\s\S]*?1:12</);
-    expect(html).toMatch(/>SAY<\/span>[^<]*Attempt one: it never arrived\./);
-    expect(html).toMatch(/>SHOW<\/span>[^<]*Screen: the chat/);
-    for (const tag of ["FILM", "SCREEN", "AI", "CARD"])
+    expect(html).toMatch(/>Say<\/span>[^<]*Attempt one: it never arrived\./);
+    expect(html).toMatch(/>Show<\/span>[^<]*Screen: the chat/);
+    for (const tag of ["Film", "Screen", "AI", "Card"])
       expect(html).toContain(`<span class="jn-tag">${tag}</span>`);
     expect(html).toContain("A cardboard parcel on a doorstep");
     expect(html).toContain("A good agent knows when to say no.");
@@ -548,7 +548,7 @@ describe("Formats: picker, plans, frames and Make (plans/13)", () => {
       />1<[\s\S]*?Grinder first[\s\S]*?>2<[\s\S]*?Why it matters[\s\S]*?>3<[\s\S]*?My numbers/,
     );
     expect(html).toContain('<span class="jn-tag">AI</span>');
-    expect(html).toContain('<span class="jn-tag">SCREENSHOT</span>');
+    expect(html).toContain('<span class="jn-tag">Screenshot</span>');
   });
 
   it("made images render as thumbnails", () => {

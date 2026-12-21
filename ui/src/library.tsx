@@ -527,10 +527,10 @@ const FormatPicker = defineComponent({
 });
 
 const SOURCE_TAG: Record<VideoBeat["source"], string> = {
-  screen: "SCREEN",
-  film: "FILM",
+  screen: "Screen",
+  film: "Film",
   ai: "AI",
-  graphic: "CARD",
+  graphic: "Card",
 };
 
 /** "Demo video · 16:9 · 78 s": the format, the frame on this platform, and the length or count. */
@@ -619,11 +619,11 @@ export function VideoPlanView({
             <div className="jn-beat__body">
               {b.say ? (
                 <p className="jn-beat__line">
-                  <span className="jn-beat__k">SAY</span>“{b.say}”
+                  <span className="jn-beat__k">Say</span>“{b.say}”
                 </p>
               ) : null}
               <p className="jn-beat__line">
-                <span className="jn-beat__k">SHOW</span>
+                <span className="jn-beat__k">Show</span>
                 {b.show}
               </p>
               {b.onScreen ? <p className="jn-beat__screen">On screen: “{b.onScreen}”</p> : null}
@@ -733,7 +733,7 @@ export function ImagePlanView({
             // biome-ignore lint/suspicious/noArrayIndexKey: slides are a fixed, ordered list
             key={i}
             label={String(i + 1)}
-            tag={slide.source === "ai" ? "AI" : "SCREENSHOT"}
+            tag={slide.source === "ai" ? "AI" : "Screenshot"}
             text={slide.headline}
             sub={slide.visual}
             clamp={false}
