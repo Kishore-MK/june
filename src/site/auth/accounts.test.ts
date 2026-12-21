@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { eq, inArray } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { signInLimits } from "@/auth/accounts";
+import { loadAccount, signInLimits } from "@/auth/accounts";
 import { baseUrl } from "@/auth/config";
 import { upsertCreator } from "@/auth/creators";
 import { decryptSecret, keyLookup } from "@/auth/crypto";
@@ -196,42 +196,99 @@ describe.skipIf(!hasDb)("June accounts on the web", () => {
     expect(await readSession(token)).toBeNull();
   });
 
-  it("Finish setup validates the key with Monid and stores it encrypted", async () => {
+  const ANSWERS = {
+    topics: "Home coffee, small-batch roasting",
+    audience: "People who want better coffee at home",
+    goal: "grow",
+    cadence_x: "7",
+    cadence_ig: "3",
+    main_platform: "both",
+  };
+  /** Form fields with tone picked twice (checkboxes repeat the name). */
+  const form = (fields: Record<string, string>, tones: string[] = ["warm", "nerdy"]) => {
+    const p = new URLSearchParams(fields);
+    for (const t of tones) p.append("tone", t);
+    return p;
+  };
+  const setupForm = (cookie: string, body: URLSearchParams) =>
+    setupPOST(
+      new Request(`${baseUrl()}/auth/setup`, {
+        method: "POST",
+        headers: {
+          origin: ORIGIN(),
+          cookie,
+          "content-type": "application/x-www-form-urlencoded",
+          "x-forwarded-for": "10.2.0.1",
+        },
+        body: body.toString(),
+      }),
+    );
+
+  it("Finish setup saves handles and answers, with no Monid key, then asks to connect Monid", async () => {
     const { token, cookie } = await signUp();
     const id = (await readSession(token)) ?? "";
 
-    expect(location(await setup(cookie, { monid_key: "", x_handle: "mia" }))).toContain(
-      "error=key_missing",
+    // No handle and not starting fresh: sent back, with what they typed (never a key).
+    const none = location(await setupForm(cookie, form({ ...ANSWERS })));
+    expect(none).toContain("/dashboard?error=handles");
+    expect(none).toContain("topics=Home+coffee");
+    expect(none).toContain("tone=warm%2Cnerdy");
+    // A question left out.
+    const noTone = location(await setupForm(cookie, form({ ...ANSWERS, x_handle: "mia" }, [])));
+    expect(noTone).toContain("error=tone");
+    const noTopics = location(
+      await setupForm(cookie, form({ ...ANSWERS, topics: " ", x_handle: "mia" })),
     );
-    expect(location(await setup(cookie, { monid_key: fakeKey() }))).toContain("error=handles");
-    const revoked = fakeKey("revoked");
-    const r = await setup(cookie, { monid_key: revoked, x_handle: "mia" });
-    expect(location(r)).toContain("error=key_rejected");
-    expect(location(r)).not.toContain(revoked);
-    const slow = await setup(cookie, { monid_key: fakeKey("slow"), x_handle: "mia" });
-    expect(location(slow)).toContain("error=monid");
+    expect(noTopics).toContain("error=topics");
 
-    const key = fakeKey();
-    const res = await setup(cookie, { monid_key: key, x_handle: "@Mia_Posts", ig_handle: "" });
-    expect(location(res)).toBe(`${baseUrl()}/dashboard?done=ready`);
+    const res = await setupForm(
+      cookie,
+      form({ ...ANSWERS, x_handle: "@Mia_Posts", ig_handle: "" }),
+    );
+    expect(location(res)).toBe(`${baseUrl()}/dashboard?setup=monid`);
     const [row] = await db().select().from(schema.creators).where(eq(schema.creators.id, id));
-    expect(row?.monidKeyEnc?.startsWith("v1:")).toBe(true);
-    expect(row?.monidKeyEnc).not.toContain(key);
-    expect(decryptSecret(row?.monidKeyEnc ?? "")).toBe(key);
-    expect(row?.monidKeyHint).toBe(key.slice(-4));
-    expect(row?.monidKeyLookup).toBe(keyLookup(key));
     expect(row?.xHandle).toBe("mia_posts");
+    expect(row?.igHandle).toBeNull();
+    expect(row?.monidKeyEnc).toBeNull();
+    expect(row?.onboarding).toEqual({
+      topics: "Home coffee, small-batch roasting",
+      audience: "People who want better coffee at home",
+      goal: "grow",
+      cadence: { x: 7, instagram: 3 },
+      tone: ["warm", "nerdy"],
+      mainPlatform: "both",
+      startingFresh: false,
+    });
+    const account = await loadAccount(id);
+    expect(account?.ready).toBe(true);
+    expect(account?.onboarding?.goal).toBe("grow");
 
-    // Settings: a blank key keeps the key and only changes the handles.
-    const saved = await setup(cookie, { from: "settings", monid_key: "", ig_handle: "mia.ig" });
+    // Settings: change the answers and the handles.
+    const saved = await setupForm(
+      cookie,
+      form({ ...ANSWERS, from: "settings", ig_handle: "mia.ig", goal: "sell" }, ["bold"]),
+    );
     expect(location(saved)).toBe(`${baseUrl()}/dashboard/settings?done=saved`);
-    const [after] = await db().select().from(schema.creators).where(eq(schema.creators.id, id));
-    expect(after?.monidKeyLookup).toBe(keyLookup(key));
+    const after = await loadAccount(id);
     expect(after?.igHandle).toBe("mia.ig");
     expect(after?.xHandle).toBeNull();
+    expect(after?.onboarding?.goal).toBe("sell");
+    expect(after?.onboarding?.tone).toEqual(["bold"]);
   });
 
-  it("legacy claim: a key-only account moves onto the new login and keeps its data", async () => {
+  it("starting fresh needs no handle", async () => {
+    const { token, cookie } = await signUp();
+    const id = (await readSession(token)) ?? "";
+    const res = await setupForm(cookie, form({ ...ANSWERS, starting_fresh: "on" }));
+    expect(location(res)).toBe(`${baseUrl()}/dashboard?setup=monid`);
+    const account = await loadAccount(id);
+    expect(account?.startingFresh).toBe(true);
+    expect(account?.ready).toBe(true);
+    expect(account?.xHandle).toBeNull();
+    expect(account?.onboarding?.startingFresh).toBe(true);
+  });
+
+  it("legacy claim (Settings): an old key-only account moves onto the new login and keeps its data", async () => {
     const key = fakeKey();
     const legacy = await upsertCreator({ monidApiKey: key, xHandle: "old_x" });
     legacyIds.push(legacy.id);
@@ -242,9 +299,25 @@ describe.skipIf(!hasDb)("June accounts on the web", () => {
     const { username, token, cookie } = await signUp(undefined, "Owner");
     const newId = (await readSession(token)) ?? "";
     expect(newId).not.toBe(legacy.id);
+    // They answered the questions on the new login first.
+    await setupForm(cookie, form({ ...ANSWERS, starting_fresh: "on" }));
 
-    const res = await setup(cookie, { monid_key: key, x_handle: "old_x" });
-    expect(location(res)).toBe(`${baseUrl()}/dashboard?done=ready`);
+    // A rejected or unreachable key is explained and never echoed.
+    const revoked = fakeKey("revoked");
+    const r = await setup(cookie, { from: "settings", step: "legacy", monid_key: revoked });
+    expect(location(r)).toBe(`${baseUrl()}/dashboard/settings?error=key_rejected`);
+    const slow = await setup(cookie, {
+      from: "settings",
+      step: "legacy",
+      monid_key: fakeKey("slow"),
+    });
+    expect(location(slow)).toContain("error=monid");
+    expect(location(await setup(cookie, { step: "legacy", monid_key: "" }))).toContain(
+      "error=key_missing",
+    );
+
+    const res = await setup(cookie, { from: "settings", step: "legacy", monid_key: key });
+    expect(location(res)).toBe(`${baseUrl()}/dashboard/settings?done=moved`);
     // Same cookie, now pointing at the old row.
     expect(await readSession(token)).toBe(legacy.id);
     const [row] = await db()
@@ -254,6 +327,10 @@ describe.skipIf(!hasDb)("June accounts on the web", () => {
     expect(row?.username).toBe(username);
     expect(row?.name).toBe("Owner");
     expect(row?.passwordHash?.startsWith("scrypt$")).toBe(true);
+    expect(row?.xHandle).toBe("old_x"); // the new login had no handle, so the old one stays
+    expect((row?.onboarding as { topics?: string } | null)?.topics).toBe(ANSWERS.topics);
+    expect(decryptSecret(row?.monidKeyEnc ?? "")).toBe(key);
+    expect(row?.monidKeyLookup).toBe(keyLookup(key));
     const gone = await db().select().from(schema.creators).where(eq(schema.creators.id, newId));
     expect(gone).toHaveLength(0);
     const rules = await db()
@@ -267,15 +344,16 @@ describe.skipIf(!hasDb)("June accounts on the web", () => {
     expect(await readSession(tokenOf(again))).toBe(legacy.id);
   });
 
-  it("refuses a key that is already on an account with a password", async () => {
+  it("legacy claim refuses a key that is already on an account with a password", async () => {
     const key = fakeKey();
     const a = await signUp();
-    expect(location(await setup(a.cookie, { monid_key: key, x_handle: "a_x" }))).toContain(
-      "done=ready",
-    );
+    expect(
+      location(await setup(a.cookie, { from: "settings", step: "legacy", monid_key: key })),
+    ).toContain("/dashboard/settings?done=saved");
     const b = await signUp();
-    const res = await setup(b.cookie, { monid_key: key, x_handle: "b_x" });
-    expect(location(res)).toContain("/dashboard?error=key_taken");
+    const res = await setup(b.cookie, { from: "settings", step: "legacy", monid_key: key });
+    expect(location(res)).toBe(`${baseUrl()}/dashboard/settings?error=key_taken`);
+    expect(location(res)).not.toContain(key);
     const bId = (await readSession(b.token)) ?? "";
     const [row] = await db().select().from(schema.creators).where(eq(schema.creators.id, bId));
     expect(row?.monidKeyLookup).toBeNull();
@@ -283,13 +361,13 @@ describe.skipIf(!hasDb)("June accounts on the web", () => {
   });
 
   it("setup needs a signed-in session and a same-origin form", async () => {
-    const anon = await post(setupPOST, "/auth/setup", { monid_key: fakeKey(), x_handle: "x" });
+    const anon = await post(setupPOST, "/auth/setup", { ...ANSWERS, tone: "warm", x_handle: "x" });
     expect(location(anon)).toBe(`${baseUrl()}/signin`);
     const { cookie } = await signUp();
     const evil = await post(
       setupPOST,
       "/auth/setup",
-      { monid_key: fakeKey(), x_handle: "x" },
+      { ...ANSWERS, tone: "warm", x_handle: "x" },
       { cookie, origin: "https://evil.example" },
     );
     expect(location(evil)).toBe(`${baseUrl()}/dashboard`);

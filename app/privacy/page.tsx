@@ -51,8 +51,14 @@ export default function PrivacyPage() {
               </li>
               <li>Your public X and Instagram handles.</li>
               <li>
-                Your Monid key, encrypted. It is a setting on your dashboard, not your login. June
-                uses it only to fetch public posts and trends for you.
+                Encrypted sign-in tokens for Monid and Higgsfield, if you connect them. You can
+                disconnect either one any time on <Link href="/dashboard">your dashboard</Link>. New
+                accounts never give June a Monid key; an older account that was made with one keeps
+                it encrypted.
+              </li>
+              <li>
+                Your answers about what you post, who it&rsquo;s for and how often, and numbers June
+                works out from your public posts (how often you post, your best days and hours).
               </li>
               <li>
                 The ideas June writes with you, and whether you posted them. You can see them all on{" "}
@@ -84,7 +90,11 @@ export default function PrivacyPage() {
 
           <Row title="Who else is involved">
             <ul>
-              <li>Monid fetches public posts with your key and charges your Monid credit.</li>
+              <li>June reads public posts and trends through your Monid account.</li>
+              <li>
+                Reels are made on your Higgsfield account, with your Higgsfield credits, only when
+                you tap &ldquo;Make this Reel&rdquo;.
+              </li>
               <li>Claude runs your chat, under Anthropic&rsquo;s terms.</li>
               <li>Our hosting and database providers store June&rsquo;s data.</li>
               <li>We never sell your data or use it for ads.</li>
@@ -94,9 +104,10 @@ export default function PrivacyPage() {
           <Row title="Delete everything">
             <p>
               To stop June: in Claude, open Settings, then Connectors, and remove June, or sign
-              Claude out of June from <Link href="/dashboard">your dashboard</Link>. To delete your
-              data, email <a href={PRIVACY_CONTACT}>{PRIVACY_CONTACT_LABEL}</a> and we will delete
-              it and confirm.
+              Claude out of June from <Link href="/dashboard">your dashboard</Link>. Disconnect
+              Monid or Higgsfield there too. To delete your data, email{" "}
+              <a href={PRIVACY_CONTACT}>{PRIVACY_CONTACT_LABEL}</a> and we will delete it and
+              confirm.
             </p>
           </Row>
         </div>

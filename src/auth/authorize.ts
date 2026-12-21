@@ -3,11 +3,12 @@
  *
  * GET validates the authorization request (client, exact redirect_uri, response_type=code, PKCE
  * S256, RFC 8707 resource) and renders the screen for this browser: sign in (or create an account)
- * when there is no June session, the Monid key step when the account has no key yet, otherwise
- * "Continue as …". Every form carries a signed `tx` field that binds it to those validated
+ * when there is no June session, the handles step when the account has no handle yet (and did not
+ * tick "starting fresh"), otherwise "Continue as …". No Monid key: Claude reads posts through the
+ * creator's own Monid connector. Onboarding questions are asked later, on the dashboard. Every form carries a signed `tx` field that binds it to those validated
  * parameters and to a SameSite=Lax cookie, so a cross-site POST or a tampered parameter is refused.
- * POST runs one step (`step` field) and either renders the next screen or, on Allow / after the key
- * step, issues a single-use code and redirects to the client with code, state and iss (RFC 9207).
+ * POST runs one step (`step` field) and either renders the next screen or, on Allow / after the
+ * handles step, issues a single-use code and redirects to the client with code, state and iss (RFC 9207).
  */
 import {
   type Account,
@@ -15,7 +16,7 @@ import {
   allowSignUp,
   createAccount,
   loadAccount,
-  saveMonidKey,
+  saveHandles,
   verifyLogin,
 } from "./accounts";
 import { ClientError, type OAuthClient, redirectUriMatches, resolveClient } from "./clients";
@@ -42,16 +43,16 @@ import {
   SESSION_COOKIE,
   sessionCookie,
 } from "./sessions";
-import { checkKey, parseSetup, SETUP_MESSAGES, setupField, type ValidateKey } from "./setup";
+import { parseHandles, SETUP_MESSAGES, setupField, type ValidateKey } from "./setup";
 import { CHALLENGE, issueCode } from "./tokens";
 
 export type { ValidateKey } from "./setup";
 
 export interface AuthorizeDeps {
-  /** validateMonidKey from @/monid in production; a fake in tests. */
-  validateKey: ValidateKey;
+  /** Unused since the handles-only step (kept so existing callers still type-check). */
+  validateKey?: ValidateKey;
   limiter: RateLimiter;
-  /** Upper bound for the Monid check, so the page always answers. */
+  /** Unused, see validateKey. */
   validateTimeoutMs?: number;
 }
 
@@ -190,8 +191,6 @@ async function sessionAccount(req: Request): Promise<Account | null> {
 // ---------- handlers ----------
 
 export function createAuthorizeHandlers(deps: AuthorizeDeps) {
-  const timeoutMs = deps.validateTimeoutMs ?? 8_000;
-
   async function handleGet(req: Request): Promise<Response> {
     const q = new URL(req.url).searchParams;
     const dup = repeatedParam(q);
@@ -276,7 +275,7 @@ export function createAuthorizeHandlers(deps: AuthorizeDeps) {
     const account = await sessionAccount(req);
     const page = !account
       ? renderSignIn(view)
-      : account.hasKey
+      : account.ready
         ? renderContinue(view, account)
         : renderSetup(view, account);
     return new Response(page, {
@@ -296,7 +295,7 @@ export function createAuthorizeHandlers(deps: AuthorizeDeps) {
       throw err;
     }
 
-    // Steps that check a password, create an account or call Monid are throttled per IP first.
+    // Steps that check a password, create an account or save account data are throttled per IP first.
     const step = body.get("step") ?? "";
     const ip = clientIp(req);
     if (LIMITED_STEPS.has(step) && !deps.limiter.take(ip)) {
@@ -351,10 +350,10 @@ export function createAuthorizeHandlers(deps: AuthorizeDeps) {
       // 303 so the browser follows with GET (RFC 9110 §15.4.4).
       return redirectTo(tx.r, { code, state: tx.s }, 303);
     };
-    /** The screen after signing in or up: the key step if needed, else Continue. */
+    /** The screen after signing in or up: the handles step if needed, else Continue. */
     const next = (account: Account, cookies: string[] = []) =>
       show(
-        account.hasKey ? renderContinue(view, account) : renderSetup(view, account),
+        account.ready ? renderContinue(view, account) : renderSetup(view, account),
         200,
         cookies,
       );
@@ -434,35 +433,21 @@ export function createAuthorizeHandlers(deps: AuthorizeDeps) {
       const values = {
         x: (body.get("x_handle") ?? "").slice(0, 31),
         ig: (body.get("ig_handle") ?? "").slice(0, 31),
+        fresh: body.get("starting_fresh") === "on",
       };
-      const keyGiven = (body.get("monid_key") ?? "").trim().length > 0;
-      const again = (status: number, errors: FieldErrors) =>
-        show(renderSetup(view, account, values, errors, keyGiven), status);
-      const toErrors = (codes: (keyof typeof SETUP_MESSAGES)[]): FieldErrors => {
+      const parsed = parseHandles(body);
+      if (!parsed.ok) {
         const errors: FieldErrors = {};
-        for (const c of codes) errors[setupField(c)] ??= SETUP_MESSAGES[c];
-        return errors;
-      };
-      const parsed = parseSetup(body, true);
-      if (!parsed.ok) return again(400, toErrors(parsed.errors));
-      const check = await checkKey(deps.validateKey, parsed.value.key, timeoutMs);
-      if (check !== "ok") return again(check === "monid" ? 503 : 400, toErrors([check]));
-      const saved = await saveMonidKey({
-        creatorId: account.id,
-        monidApiKey: parsed.value.key,
-        xHandle: parsed.value.xHandle,
-        igHandle: parsed.value.igHandle,
-      });
-      if (!saved.ok) {
-        if (saved.error === "gone") return show(renderSignIn(view), 401, [clearedSessionCookie()]);
-        return again(409, toErrors(["key_taken"]));
+        for (const c of parsed.errors) errors[setupField(c)] ??= SETUP_MESSAGES[c];
+        return show(renderSetup(view, account, values, errors), 400);
       }
-      return issue(saved.creatorId);
+      await saveHandles(account.id, parsed.value);
+      return issue(account.id);
     }
 
-    if (step === "allow" && account.hasKey) return issue(account.id);
+    if (step === "allow" && account.ready) return issue(account.id);
 
-    // Unknown step, or Allow before the key is saved: show the right screen again.
+    // Unknown step, or Allow before the handles step: show the right screen again.
     return next(account);
   }
 

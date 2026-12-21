@@ -1,7 +1,7 @@
 /**
  * Server-rendered HTML for /authorize, the page Claude opens to connect June. No client JavaScript;
- * plain form POSTs. Every dynamic value goes through esc(). Passwords and the Monid key are never
- * echoed back. Style: monochrome tokens copied from app/globals.css (plans/12-monochrome-design.md),
+ * plain form POSTs. Every dynamic value goes through esc(). Passwords are never echoed back, and no
+ * screen asks for a Monid key (Claude uses the creator's own Monid connector). Style: monochrome tokens copied from app/globals.css (plans/12-monochrome-design.md),
  * because this page cannot load the site's CSS. System fonts, inline SVG, no colour.
  */
 import { createHash } from "node:crypto";
@@ -83,6 +83,12 @@ summary:focus-visible{outline:2px solid var(--ink);outline-offset:2px;border-rad
 .help{margin:10px 0 0;padding:14px 16px;border-radius:14px;background:var(--surface-2);font-size:13.5px;line-height:1.5;color:var(--ink-2)}
 .help ol{margin:0;padding-left:18px}
 .help p{margin:8px 0 0}
+.check{display:flex;align-items:center;gap:12px;margin:12px 0 0;padding:12px 14px;border-radius:14px;background:var(--surface-2);font-size:14.5px;font-weight:500;color:var(--ink);cursor:pointer}
+.check input{flex:none;width:20px;height:20px;margin:0;padding:0;border:1.5px solid var(--muted);border-radius:6px;background:var(--surface);display:grid;place-items:center;cursor:pointer}
+.check input:checked{background:var(--ink);border-color:var(--ink)}
+.check input:checked::after{content:"";width:10px;height:6px;margin-top:-2px;border:2px solid var(--surface);border-top:0;border-right:0;transform:rotate(-45deg)}
+.check input:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.check small{display:block;color:var(--muted);font-size:13px;font-weight:400}
 .fine{margin:16px 0 0;font-size:12.5px;line-height:1.45;color:var(--muted);text-align:center}
 .next{margin:20px 0 0;font-size:15px;font-weight:600}
 footer{padding:0 16px 24px;font-size:12.5px;color:var(--muted);text-align:center}
@@ -264,27 +270,20 @@ ${stepLink(v, "view_signin", "Have an account?", "Sign in")}`;
 export function renderSetup(
   v: AppView,
   account: { name: string },
-  values: { x?: string; ig?: string } = {},
+  values: { x?: string; ig?: string; fresh?: boolean } = {},
   errors: FieldErrors = {},
-  keyCleared = false,
 ): string {
   // The field already shows an @, so drop a typed one when we re-show the value (display only).
   const shown = (raw?: string) => (raw ?? "").trim().replace(/^@/, "");
   const handleErr = Boolean(errors.handles);
   const card = `<h1>One last step</h1>
-<p class="lede">Hi ${esc(account.name)}. June reads public posts through your own Monid key, so add it once.</p>
+<p class="lede">Hi ${esc(account.name)}. Which accounts should June learn from? No passwords, no keys.</p>
 ${via(v)}
 ${alert(errors)}
 <form method="post" action="/authorize" autocomplete="off">
 ${hidden(v, "setup")}
 <div class="fields">
-<div><label for="monid_key">Monid key</label>
-<input id="monid_key" name="monid_key" type="password" required minlength="8" maxlength="512" placeholder="monid_live_…" autocomplete="off" ${TEXT} data-1p-ignore data-lpignore="true"${invalid("key_msg", errors.key)}>
-${msg("key_msg", errors.key)}${keyCleared && !errors.key ? `<p class="hint">For your safety we never keep your key on this page. Paste it again.</p>` : ""}
-<details><summary>No key yet? Get one free</summary>
-<div class="help"><ol><li>Sign up at <a href="${esc(MONID_SIGNUP_URL)}" target="_blank" rel="noopener noreferrer">monid.ai</a>. New accounts get free credit.</li><li>Create an API key.</li><li>Paste it here.</li></ol>
-<p><a href="${esc(MONID_KEY_GUIDE_URL)}" target="_blank" rel="noopener noreferrer">Show me how ↗</a></p></div></details></div>
-<fieldset><legend>Your handles <span>· at least one</span></legend>
+<fieldset><legend>Your handles <span>· X, Instagram or both</span></legend>
 <div class="pair">
 <div><label class="sr" for="x_handle">X handle</label>
 <div class="at"><span aria-hidden="true">@</span><input id="x_handle" name="x_handle" type="text" maxlength="31" placeholder="X handle" value="${esc(shown(values.x))}" ${TEXT}${errors.x ? invalid("x_msg", errors.x) : handleErr ? invalid("handles_msg", errors.handles) : ""}>${X_ICON}</div>
@@ -292,10 +291,12 @@ ${msg("x_msg", errors.x)}</div>
 <div><label class="sr" for="ig_handle">Instagram handle</label>
 <div class="at"><span aria-hidden="true">@</span><input id="ig_handle" name="ig_handle" type="text" maxlength="31" placeholder="Instagram handle" value="${esc(shown(values.ig))}" ${TEXT}${errors.ig ? invalid("ig_msg", errors.ig) : handleErr ? invalid("handles_msg", errors.handles) : ""}>${IG_ICON}</div>
 ${msg("ig_msg", errors.ig)}</div>
-</div>${msg("handles_msg", errors.handles)}</fieldset>
+</div>
+<label class="check" for="starting_fresh"><input id="starting_fresh" name="starting_fresh" type="checkbox"${values.fresh ? " checked" : ""}><span>I’m just starting<small>No posts yet. June will ask a few questions instead.</small></span></label>
+${msg("handles_msg", errors.handles)}</fieldset>
 </div>
 <button class="primary" type="submit">Connect June</button>
-<p class="fine">Your key is encrypted and only used for your account.</p>
+<p class="fine">Claude reads your public posts through your own Monid connector. June never posts for you.</p>
 </form>`;
   return shell("Connect June", card);
 }

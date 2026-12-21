@@ -106,7 +106,8 @@ export default async function Home() {
                 </span>
                 <h3 className={s.stepTitle}>Add June to Claude</h3>
                 <p className={s.stepNote}>
-                  One tap opens Claude with June filled in. Sign in with your June account.
+                  Add June to Claude. Connect Monid and Higgsfield inside June: one sign-in each, no
+                  keys.
                 </p>
                 <a
                   className={`${s.btn} ${s.btnOnBand}`}

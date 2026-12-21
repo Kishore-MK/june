@@ -129,7 +129,7 @@ export async function signUpOnAuthorize(input: {
 }
 
 /**
- * The key + handles step. Without a `session`, a fresh account is created first (sign-up on the
+ * The handles step (a `key`, if given, is sent and must be ignored). Without a `session`, a fresh account is created first (sign-up on the
  * same page), the way a new creator connects; if that step fails its response is returned.
  */
 export async function submitForm(input: {
@@ -172,11 +172,12 @@ export async function token(params: Record<string, string>) {
   return { res, body: (await res.json()) as Record<string, unknown> };
 }
 
-/** Runs GET /authorize, sign-up and the key step (a new creator), and returns the code. */
+/** Runs GET /authorize, sign-up and the handles step (a new creator), and returns the code. */
 export async function signIn(opts: {
   clientId: string;
   redirectUri?: string;
-  key: string;
+  /** Ignored by the server since the handles-only step (kept so older tests still read the same). */
+  key?: string;
   x?: string;
   ig?: string;
   state?: string;
@@ -208,7 +209,7 @@ export async function signIn(opts: {
 }
 
 /** Full flow: sign in and exchange the code. */
-export async function getTokens(opts: { clientId: string; key: string; x?: string; ig?: string }) {
+export async function getTokens(opts: { clientId: string; key?: string; x?: string; ig?: string }) {
   const s = await signIn(opts);
   const t = await token({
     grant_type: "authorization_code",
