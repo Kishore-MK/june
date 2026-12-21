@@ -474,12 +474,18 @@ describe.skipIf(!hasDb)("june_today", () => {
     const creator = await makeCreator(db);
     const ctxBase = makeCtx(db, creator);
     const draft = {
+      format: "talking_video" as const,
       xText:
         "Shipping small things often beats shipping one big thing rarely. What did you ship today?",
-      reel: {
-        hook: "Small ships, every day",
-        caption: "Small ships, every day.\n\nWhat did you ship today?\n\n#buildinpublic",
-        broll: [{ shot: "Pushing a tiny commit", seconds: 4, source: "film" as const }],
+      igCaption: "Small ships, every day.\n\nWhat did you ship today?\n\n#buildinpublic",
+      video: {
+        hook: { say: "Small ships, every day.", onScreen: "Small ships, every day" },
+        seconds: 20,
+        beats: [
+          { at: 0, say: "Small ships, every day.", show: "Me at my desk", source: "film" as const },
+          { at: 4, show: "Pushing a tiny commit", source: "screen" as const },
+        ],
+        ending: "What did you ship today?",
       },
       trend: "evergreen",
       why: "Invites replies",

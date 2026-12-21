@@ -145,21 +145,21 @@ function handleProblems(
   return out;
 }
 
-/** A draft without format is fine only as an older shape: xText alone, or a reel (with xText). */
+/**
+ * Every new idea names its format (plans/13): text is one option, never what an idea falls back to.
+ * Older drafts (no format) still render from the database and in cards already shown.
+ */
 function legacyProblems(d: DraftInput): string[] {
   if (d.video) return [`add format (${VIDEO_LIST}) to go with video.`];
   if (d.image) return ["add format (diagram or carousel) to go with image."];
-  if (d.igCaption && !d.reel) {
+  if (d.reel) {
     return [
-      "add format: an Instagram idea is a video or images, never a caption alone. Set format with its video or image plan, and keep igCaption as the caption.",
+      "reel is for older drafts: send format (e.g. talking_video or ai_video) with a video plan, and igCaption as the Instagram caption.",
     ];
   }
-  if (!d.xText && !d.reel) {
-    return [
-      "add format, its plan (video or image; none for text) and xText for X and/or igCaption for Instagram.",
-    ];
-  }
-  return [];
+  return [
+    `add format: what to make (${VIDEO_LIST}, diagram, carousel, or text only when the creator asked for a text post), with its plan.`,
+  ];
 }
 
 function videoProblems(

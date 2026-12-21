@@ -285,7 +285,7 @@ describe.skipIf(!hasDb)("round trip through withJuneAuth and Postgres", () => {
     const show = await client.callTool({
       name: TOOL_NAMES.show,
       arguments: {
-        drafts: [{ xText: "One idea", trend: "evergreen", why: "w", score: 7 }],
+        drafts: [{ format: "text", xText: "One idea", trend: "evergreen", why: "w", score: 7 }],
         ruleProposal: {
           observationKey: bundle.observation?.key ?? "x:ends_with_question",
           text: "End X posts with a question.",

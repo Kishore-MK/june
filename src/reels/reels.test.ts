@@ -183,6 +183,7 @@ function errorText<T>(r: ToolResult<T>): string {
 }
 
 const DRAFT: DraftInput = {
+  format: "text",
   xText: "Cinnamon > syrup. Fight me.",
   trend: "evergreen",
   why: "Spicy takes win",
@@ -253,14 +254,24 @@ afterAll(async () => {
 describe.skipIf(!hasDb)("june_show + june_remember with a Reel", () => {
   const db = testDb();
 
-  it("stores the reel and returns it (and a saved video) in the card meta", async () => {
+  it("stores the video plan and returns it (and a saved video) in the card meta", async () => {
     const creator = await makeCreator(db);
     const ctx = makeCtx(db, creator);
-    const first = await juneShow(ctx, { drafts: [{ ...DRAFT, reel: BROLL_PLAN }] });
-    if (first.isError) throw new Error("show failed");
+    const idea: DraftInput = {
+      format: "demo_video",
+      xText: "I tried to break my own support agent.",
+      igCaption: "Trying to break my agent. #ai",
+      trend: "evergreen",
+      why: "Demos win on X",
+      score: 8,
+      video: DEMO_PLAN,
+    };
+    const first = await juneShow(ctx, { drafts: [idea] });
+    if (first.isError) throw new Error(`show failed: ${first.content[0]?.text}`);
     const id = first.structuredContent.draftIds[0] ?? "";
     const [row] = await db.select().from(drafts).where(eq(drafts.id, id));
-    expect(row?.reel).toEqual(BROLL_PLAN);
+    expect((row?.plan as { video: VideoPlan } | null)?.video.beats).toEqual(DEMO_PLAN.beats);
+    expect(row?.reel).toBeNull();
 
     success(
       await juneRemember(ctx, {
@@ -269,12 +280,18 @@ describe.skipIf(!hasDb)("june_show + june_remember with a Reel", () => {
         videoUrl: "https://cdn.higgsfield.ai/a.mp4",
       }),
     );
-    // Shown again (same xText and reel, as june_remember asks): the plan and the video come back.
-    const again = await juneShow(ctx, { drafts: [{ ...DRAFT, reel: BROLL_PLAN }] });
+    // Shown again (the same idea): the plan and the video come back.
+    const again = await juneShow(ctx, { drafts: [idea] });
     if (again.isError) throw new Error("show failed");
     const meta = CardMeta.parse(again._meta);
-    expect(meta.drafts[0]?.reel).toEqual(BROLL_PLAN);
+    expect(meta.drafts[0]?.id).toBe(id);
+    expect(meta.drafts[0]?.video?.beats).toEqual(DEMO_PLAN.beats);
     expect(meta.drafts[0]?.videoUrl).toBe("https://cdn.higgsfield.ai/a.mp4");
+
+    // A legacy reel from Claude is refused: older Reel rows are made with june_make_reel below.
+    const { format: _, ...noFormat } = DRAFT;
+    const legacy = await juneShow(ctx, { drafts: [{ ...noFormat, reel: BROLL_PLAN }] });
+    expect(errorText(legacy)).toContain("reel is for older drafts");
   });
 
   it("reel_video: http(s) only, ≤ 2048 chars, and only on the creator's own draft", async () => {

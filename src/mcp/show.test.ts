@@ -36,34 +36,6 @@ const REEL = {
   ],
 };
 
-const DRAFTS: DraftInput[] = [
-  {
-    xText: "Hot take: the best dev tool is the one you delete. What did you remove this week?",
-    reel: REEL,
-    trend: "dev tools",
-    why: "Rides the dev tools trend and invites replies",
-    score: 8,
-  },
-  {
-    xText: "I shipped a tiny CLI today. 40 lines, saves me 10 minutes a day.",
-    reel: {
-      ...REEL,
-      hook: "40 lines, 10 minutes a day",
-      caption: "Tiny tools, big wins.\n\n#indiehacker",
-    },
-    trend: "evergreen",
-    why: "Personal story with a concrete number",
-    score: 7,
-  },
-  {
-    xText: "What's one tool you'd never give up?",
-    reel: { ...REEL, hook: "One tool, forever", caption: "Tell me your one tool 👇" },
-    trend: "evergreen",
-    why: "Easy to answer, invites replies",
-    score: 6,
-  },
-];
-
 /** A demo video plan that passes every check: opens on a face, beats in order, one 8 s AI shot. */
 const DEMO_PLAN: VideoPlan = {
   hook: { say: "I tried to break my own support agent.", onScreen: "Trying to break my agent" },
@@ -118,6 +90,51 @@ const CAROUSEL: DraftInput = {
   igCaption: "Agents fail at the handoff, not the model. Save this for your next build.",
   image: CAROUSEL_PLAN,
 };
+
+/** A talking video plan for X and Instagram that passes every check: one 8 s AI shot. */
+const TALKING_PLAN: VideoPlan = {
+  hook: { say: "40 lines. 10 minutes back every day.", onScreen: "40 lines, 10 minutes a day" },
+  seconds: 30,
+  beats: [
+    { at: 0, say: "40 lines. 10 minutes back every day.", show: "Me to camera", source: "film" },
+    { at: 4, say: "Here's the whole CLI.", show: "The CLI in my terminal", source: "screen" },
+    {
+      at: 12,
+      show: "A desk clock spinning backwards",
+      source: "ai",
+      prompt: "A desk clock spinning backwards, playful, soft morning light, stylized",
+    },
+    { at: 20, say: "Tiny tools, big wins.", show: "Me to camera", source: "film" },
+  ],
+  ending: "What tiny tool saves you time?",
+};
+
+/** Three ideas for a creator with both handles: two text posts (X) and a talking video (both). */
+const DRAFTS: DraftInput[] = [
+  {
+    format: "text",
+    xText: "Hot take: the best dev tool is the one you delete. What did you remove this week?",
+    trend: "dev tools",
+    why: "Rides the dev tools trend and invites replies",
+    score: 8,
+  },
+  {
+    format: "talking_video",
+    xText: "I shipped a tiny CLI today. 40 lines, saves me 10 minutes a day.",
+    igCaption: "Tiny tools, big wins.\n\n#indiehacker",
+    video: TALKING_PLAN,
+    trend: "evergreen",
+    why: "Personal story with a concrete number",
+    score: 7,
+  },
+  {
+    format: "text",
+    xText: "What's one tool you'd never give up?",
+    trend: "evergreen",
+    why: "Easy to answer, invites replies",
+    score: 6,
+  },
+];
 
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 
@@ -305,28 +322,38 @@ describe.skipIf(!hasDb)("june_show", () => {
     expect(errorText(await juneShow(makeCtx(db, creator), { drafts: [] }))).toContain("1–3 drafts");
   });
 
-  it("stores an X-only idea for a creator without Instagram, and a Reel-only one without X", async () => {
+  it("stores an X-only idea for a creator without Instagram, and an Instagram-only video without X", async () => {
     const xOnly = await makeCreator(db, { igHandle: null });
     const one = { trend: "evergreen", why: "Short and plain", score: 6 };
     const res = success(
-      await juneShow(makeCtx(db, xOnly), { drafts: [{ ...one, xText: "On X" }] }),
+      await juneShow(makeCtx(db, xOnly), { drafts: [{ ...one, format: "text", xText: "On X" }] }),
     );
     const [x] = CardMeta.parse(res._meta).drafts;
+    expect(x?.format).toBe("text");
     expect(x?.xText).toBe("On X");
     expect(x?.igCaption).toBeUndefined();
+    expect(x?.video).toBeUndefined();
     expect(x?.reel).toBeUndefined();
 
     const igOnly = await makeCreator(db, { xHandle: null });
-    const res2 = success(await juneShow(makeCtx(db, igOnly), { drafts: [{ ...one, reel: REEL }] }));
+    const caption = "Tiny tools, big wins.\n\n#indiehacker";
+    const res2 = success(
+      await juneShow(makeCtx(db, igOnly), {
+        drafts: [{ ...one, format: "talking_video", igCaption: caption, video: TALKING_PLAN }],
+      }),
+    );
     const [ig] = CardMeta.parse(res2._meta).drafts;
     expect(ig?.xText).toBeUndefined();
-    expect(ig?.reel?.hook).toBe(REEL.hook);
-    // The Reel's caption is the Instagram caption.
-    expect(ig?.igCaption).toBe(REEL.caption);
+    expect(ig?.format).toBe("talking_video");
+    expect(ig?.video?.hook).toEqual(TALKING_PLAN.hook);
+    // Frames only for the platform the idea is for.
+    expect(Object.keys(ig?.video?.frames ?? {})).toEqual(["instagram"]);
+    expect(ig?.igCaption).toBe(caption);
+    expect(ig?.reel).toBeUndefined();
   });
 
   it("refuses ideas for a platform the creator has no handle for, and stores nothing", async () => {
-    const both = { xText: "Hi there", reel: REEL, trend: "t", why: "w", score: 5 };
+    const both = DRAFTS[1];
     const xOnly = await makeCreator(db, { igHandle: null });
     const noIg = errorText(await juneShow(makeCtx(db, xOnly), { drafts: [both] }));
     expect(noIg).toContain("drafts.0");
@@ -339,12 +366,14 @@ describe.skipIf(!hasDb)("june_show", () => {
     }
   });
 
-  it("refuses an Instagram caption alone, and an idea for no platform", async () => {
+  it("refuses texts without a format (text is never the fallback), and an idea for no platform", async () => {
     const creator = await makeCreator(db);
     const captionOnly = { xText: "Hi", igCaption: "cap", trend: "t", why: "w", score: 5 };
     const text = errorText(await juneShow(makeCtx(db, creator), { drafts: [captionOnly] }));
+    expect(text).toContain("drafts.0");
     expect(text).toContain("add format");
-    expect(text).toContain("never a caption alone");
+    expect(text).toContain("text only when the creator asked");
+    expect(await db.select().from(drafts).where(eq(drafts.creatorId, creator.id))).toHaveLength(0);
     const none = errorText(
       await juneShow(makeCtx(db, creator), {
         drafts: [{ format: "talking_video", video: DEMO_PLAN, ...IDEA }],
@@ -598,33 +627,40 @@ describe.skipIf(!hasDb)("june_show", () => {
     expect(res.content[0]?.text).toContain("letterboxed");
   });
 
-  it("stores and shows a legacy reel draft for an Instagram creator", async () => {
+  it("refuses the older shapes from Claude (a reel, or xText alone) and stores nothing", async () => {
     const igOnly = await makeCreator(db, { xHandle: null });
-    const res = success(await juneShow(makeCtx(db, igOnly), { drafts: [{ ...IDEA, reel: REEL }] }));
-    const [row] = await rowsOf(igOnly.id);
-    expect(row?.format).toBeNull();
-    expect(row?.plan).toBeNull();
-    // Unchanged idem key: an old card's draft and the same draft shown now are one row.
-    expect(row?.idemKey).toBe(sha256(`${igOnly.id}\n\n${REEL.caption}`));
-    const [shown] = CardMeta.parse(res._meta).drafts;
-    expect(shown?.reel?.hook).toBe(REEL.hook);
-    expect(shown?.igCaption).toBe(REEL.caption);
-    // Legacy mapping for the card: a Reel without A-roll is an AI video, with A-roll a talking one.
-    expect(shown?.format).toBe("ai_video");
-
-    const talking = { ...REEL, aroll: [{ line: "Here's the one tool I kept", seconds: 4 }] };
-    const res2 = success(
-      await juneShow(makeCtx(db, igOnly), {
-        drafts: [{ ...IDEA, reel: { ...talking, caption: "Another caption" } }],
-      }),
+    const reel = errorText(
+      await juneShow(makeCtx(db, igOnly), { drafts: [{ ...IDEA, reel: REEL }] }),
     );
-    expect(CardMeta.parse(res2._meta).drafts[0]?.format).toBe("talking_video");
+    expect(reel).toContain("drafts.0");
+    expect(reel).toContain("reel is for older drafts");
+    expect(reel).toContain("talking_video");
+    // A reel next to a format is refused too: the plan goes in video, the caption in igCaption.
+    const talking = {
+      ...IDEA,
+      format: "talking_video",
+      igCaption: REEL.caption,
+      video: TALKING_PLAN,
+      reel: REEL,
+    };
+    const both = errorText(await juneShow(makeCtx(db, igOnly), { drafts: [talking] }));
+    expect(both).toContain("reel is for older drafts");
+    expect(await rowsOf(igOnly.id)).toHaveLength(0);
 
     const xOnly = await makeCreator(db, { igHandle: null });
-    const res3 = success(
+    const plain = errorText(
       await juneShow(makeCtx(db, xOnly), { drafts: [{ ...IDEA, xText: "Plain take" }] }),
     );
-    expect(CardMeta.parse(res3._meta).drafts[0]?.format).toBe("text");
+    expect(plain).toContain("drafts.0");
+    expect(plain).toContain("add format");
+    expect(await rowsOf(xOnly.id)).toHaveLength(0);
+    // The same text with format text is stored.
+    const text = success(
+      await juneShow(makeCtx(db, xOnly), {
+        drafts: [{ ...IDEA, format: "text", xText: "Plain take" }],
+      }),
+    );
+    expect(CardMeta.parse(text._meta).drafts[0]?.format).toBe("text");
   });
 
   it("records a pick when none in the last 6 hours, not again in the same sitting", async () => {
@@ -651,9 +687,12 @@ describe.skipIf(!hasDb)("june_show", () => {
     expect(cf.picks.map((p) => p.format)).toEqual(["diagram", "carousel"]);
     expect(cf.pickCount).toBe(2);
 
-    // Legacy drafts (no format) are not a pick.
+    // A draft without format is refused, so it is not a pick.
     const legacy = await makeCreator(db);
-    success(await juneShow(makeCtx(db, legacy), { drafts: [{ ...IDEA, xText: "Plain take" }] }));
+    const refused = await juneShow(makeCtx(db, legacy), {
+      drafts: [{ ...IDEA, xText: "Plain take" }],
+    });
+    expect(errorText(refused)).toContain("add format");
     expect((await contentFormatsOf(legacy.id)).picks).toHaveLength(0);
   });
 

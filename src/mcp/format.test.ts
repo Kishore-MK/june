@@ -184,6 +184,26 @@ describe.skipIf(!hasDb)("june_format", () => {
     expect(success(await juneFormat(ctx, { pick: "podcast_clip" })).offerDefault).toBe(true);
   });
 
+  it("a frame change drops what was made for that platform in the old frame, so Make remakes it", async () => {
+    const { creator, ctx } = await setup();
+    const media = [
+      { kind: "video", url: "https://cdn.example/x.mp4", platform: "x", index: 2 },
+      { kind: "video", url: "https://cdn.example/ig.mp4", platform: "instagram", index: 2 },
+    ];
+    const draftId = await insertDraft(creator.id, { media });
+    success(
+      await juneFormat(ctx, {
+        frame: { format: "demo_video", platform: "x", aspect: "1:1", resolution: "720p" },
+        draftId,
+      }),
+    );
+    const [row] = await db
+      .select({ media: drafts.media })
+      .from(drafts)
+      .where(eq(drafts.id, draftId));
+    expect(row?.media).toEqual([media[1]]);
+  });
+
   it("frame saves for the format and updates that draft's plan frames", async () => {
     const { creator, ctx } = await setup();
     const draftId = await insertDraft(creator.id);

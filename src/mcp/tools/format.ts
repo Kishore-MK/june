@@ -98,6 +98,7 @@ async function reframeDraft(
     .select({
       format: drafts.format,
       plan: drafts.plan,
+      media: drafts.media,
       xText: drafts.xText,
       igCaption: drafts.igCaption,
     })
@@ -124,10 +125,16 @@ async function reframeDraft(
   }
   const current = (plan as { frames?: unknown }).frames;
   const frames = current && typeof current === "object" && !Array.isArray(current) ? current : {};
+  // Shots or images made for this platform were made in the old frame: drop them so Make makes
+  // them again in the new one (MediaItem has no aspect to tell them apart).
+  const media = Array.isArray(d.media)
+    ? d.media.filter((m) => (m as { platform?: unknown }).platform !== f.platform)
+    : d.media;
   await tx
     .update(drafts)
     .set({
       plan: { ...d.plan, [kind]: { ...plan, frames: { ...frames, [f.platform]: frame } } },
+      media,
       updatedAt: now,
     })
     .where(and(eq(drafts.id, draftId), eq(drafts.creatorId, creatorId)));
