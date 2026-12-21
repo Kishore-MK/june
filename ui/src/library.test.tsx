@@ -86,10 +86,10 @@ describe("June component library", () => {
     expect(html).toMatch(/jn-btn--soft[^"]*"[^>]*>Keep it</);
     expect(html).toMatch(/jn-btn--primary[^"]*"[^>]*>Post on/);
     expect(html).not.toMatch(/\p{Extended_Pictographic}/u);
-    // "Post to" switch: both segments are labelled, X is chosen first.
+    // "Post to" switch: X is chosen first and shown by its logo (named "X" for screen readers).
     expect(html).toContain("Post to");
     expect(html).toMatch(
-      /role="tab" aria-selected="true" class="jn-tab is-on"><svg[\s\S]*?<\/svg>X<\/button>/,
+      /role="tab" aria-selected="true" aria-label="X" class="jn-tab is-on"><svg[\s\S]*?<\/svg><\/button>/,
     );
     expect(html).toMatch(/role="tab"[^>]*>.*Instagram<\/button>/);
     // The idea sits in a deck (one card: no dots or arrows).
@@ -248,6 +248,10 @@ describe("Reels and the exact X preview", () => {
     expect(xOnly).toContain("Only on X");
     expect(xOnly).not.toContain('role="tablist"');
     expect(xOnly).not.toContain("Instagram");
+    // X is shown by its logo alone (the logo is the name); screen readers still hear "X".
+    expect(xOnly).toMatch(
+      /<span class="jn-tab is-on" role="img" aria-label="X"><svg[^>]*>[\s\S]*?<\/svg><\/span>/,
+    );
 
     const reelOnly = render(
       idleCardView,
@@ -264,6 +268,8 @@ describe("Reels and the exact X preview", () => {
       draftsToOpenUI({ drafts: [{ id: ID, ...one, xText: "On X", reel: REEL }] }),
     );
     expect(both).toContain('role="tablist"');
+    expect(both).toMatch(/aria-label="X"[^>]*><svg[^>]*>[\s\S]*?<\/svg><\/button>/);
+    expect(both).toMatch(/<\/svg>Instagram<\/button>/);
   });
 
   it("Make this Reel: cost, making, connect and Watch Reel states, one black pill each", () => {

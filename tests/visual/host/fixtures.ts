@@ -7,7 +7,16 @@ import { draftsToOpenUI } from "@/card/openui-lang";
 import type { CardMeta, DraftInput, ProfileDraft, ReelPlan, ShowInput } from "@/core/contracts";
 
 export type Scenario =
-  "rule" | "norule" | "long" | "loading" | "waiting" | "error" | "reel" | "reeldone" | "profile";
+  | "rule"
+  | "norule"
+  | "long"
+  | "loading"
+  | "waiting"
+  | "error"
+  | "reel"
+  | "reeldone"
+  | "profile"
+  | "xonly";
 
 const creator = { x: "mayabrews", instagram: "maya.brews" };
 
@@ -131,6 +140,10 @@ export function showInput(scenario: Scenario): ShowInput {
   if (scenario === "profile") return { profile: profileDraft };
   const reel = scenario === "reel" || scenario === "reeldone";
   const list = scenario === "long" ? longDrafts : reel ? reelDrafts : drafts;
+  if (scenario === "xonly") {
+    // A creator with only an X handle: ideas carry xText alone.
+    return { drafts: list.map(({ igCaption: _ig, reel: _reel, ...d }) => d) };
+  }
   return {
     drafts: list,
     ...(scenario === "norule" ? {} : { ruleProposal }),
@@ -148,7 +161,7 @@ export function cardMeta(scenario: Scenario): CardMeta {
   const meta = {
     drafts: withIds,
     ruleProposal: input.ruleProposal,
-    creator,
+    creator: scenario === "xonly" ? { ...creator, instagram: null } : creator,
     ...(input.profile ? { profile: input.profile } : {}),
   };
   return { ...meta, openui: draftsToOpenUI(meta) };
