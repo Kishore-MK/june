@@ -78,7 +78,7 @@ export function CardMock() {
   );
 }
 
-function XLogo() {
+export function XLogo() {
   return (
     <svg className={s.logo} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
       <path
@@ -89,7 +89,7 @@ function XLogo() {
   );
 }
 
-function IgLogo() {
+export function IgLogo() {
   return (
     <svg className={s.logo} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
       <g fill="none" stroke="currentColor" strokeWidth="2.2">

@@ -4,24 +4,46 @@ import { CardMock } from "@/site/CardMock";
 import { CopyLine } from "@/site/CopyLine";
 import { siteLinks } from "@/site/install";
 import s from "@/site/landing.module.css";
-import { StepEmoji } from "@/site/StepArt";
+import { AskArt, ConnectArt, ControlArt, LearnArt, PostArt, TrendArt } from "@/site/Showcase";
 import { SunMark } from "@/site/SunMark";
 
 const STEPS = [
-  { emoji: "☀️", tone: "peach", title: "Add June", note: "Tap the button, then Connect." },
   {
-    emoji: "💬",
-    tone: "lilac",
-    title: "Ask",
-    note: "\u201cWhat should I post today?\u201d",
+    art: <ConnectArt />,
+    tone: "peach",
+    title: "Add June to Claude",
+    note: "Tap the button, paste your Monid key once.",
   },
-  { emoji: "👆", tone: "mint", title: "Tap to post", note: "Pick one. Post it. Done." },
+  {
+    art: <AskArt />,
+    tone: "lilac",
+    title: "Ask like you\u2019d text a friend",
+    note: "No prompts to learn, no dashboard.",
+  },
+  {
+    art: <PostArt />,
+    tone: "mint",
+    title: "Pick one. Tap post.",
+    note: "X opens with it ready. You hit send.",
+  },
 ] as const;
 
-const TRUST = [
-  { icon: "🙅", text: "June never posts for you" },
-  { icon: "🔑", text: "never asks for passwords" },
-  { icon: "🔒", text: "your key is encrypted" },
+const PERKS = [
+  {
+    art: <TrendArt />,
+    title: "Rides what\u2019s trending",
+    note: "Live from X and Instagram in your niche, through Monid.",
+  },
+  {
+    art: <LearnArt />,
+    title: "Learns what works for you",
+    note: "From your real likes and replies, not guesses.",
+  },
+  {
+    art: <ControlArt />,
+    title: "You post. June never does.",
+    note: "No passwords. Your key is encrypted.",
+  },
 ];
 
 export default async function Home() {
@@ -65,16 +87,17 @@ export default async function Home() {
         <section className={s.section} aria-labelledby="how">
           <h2 id="how" className={s.h2}>
             How it works
+            <span className={s.h2Soft}>Three taps. That&rsquo;s the whole app.</span>
           </h2>
-          <ol className={s.steps}>
+          <ol className={s.tiles}>
             {STEPS.map((step, i) => (
-              <li key={step.title} className={s.step}>
-                <StepEmoji emoji={step.emoji} tone={step.tone} />
-                <p className={s.stepTitle}>
-                  <span className={s.stepNum}>{i + 1}</span>
-                  {step.title}
-                </p>
-                <p className={s.stepNote}>{step.note}</p>
+              <li key={step.title} className={s.tile}>
+                <div className={s.tileArt} data-tone={step.tone}>
+                  {step.art}
+                </div>
+                <p className={s.tileStep}>0{i + 1}</p>
+                <h3 className={s.tileTitle}>{step.title}</h3>
+                <p className={s.tileNote}>{step.note}</p>
               </li>
             ))}
           </ol>
@@ -82,19 +105,28 @@ export default async function Home() {
 
         <section className={s.section} aria-labelledby="see">
           <h2 id="see" className={s.h2}>
-            What you&rsquo;ll see
+            One card, three ideas.
+            <span className={s.h2Soft}>Right inside your Claude chat.</span>
           </h2>
-          <CardMock />
+          <div className={s.bento}>
+            <div className={`${s.tile} ${s.tileHero}`}>
+              <div className={s.tileArt} data-tone="sun">
+                <CardMock />
+              </div>
+              <h3 className={s.tileTitle}>Ready to post, in your voice</h3>
+              <p className={s.tileNote}>Swipe through, tweak with one tap, or skip.</p>
+            </div>
+            {PERKS.map((perk) => (
+              <div key={perk.title} className={`${s.tile} ${s.tileSide}`}>
+                <div className={s.tileArt} data-tone="plain">
+                  {perk.art}
+                </div>
+                <h3 className={s.tileTitle}>{perk.title}</h3>
+                <p className={s.tileNote}>{perk.note}</p>
+              </div>
+            ))}
+          </div>
         </section>
-
-        <ul className={s.trust} aria-label="Your safety">
-          {TRUST.map((t) => (
-            <li key={t.text}>
-              <span aria-hidden="true">{t.icon}</span>
-              {t.text}
-            </li>
-          ))}
-        </ul>
       </main>
 
       <footer className={s.footer}>
