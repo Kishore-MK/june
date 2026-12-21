@@ -422,7 +422,7 @@ export const IG_HASHTAG = [anyapiHashtagTop, everyinfraHashtag];
 export function xTrendQuery(keyword: string, nowMs: number): string {
   const day = 86_400_000;
   const since = Math.floor((Math.floor(nowMs / day) * day - 7 * day) / 1000);
-  return `${keyword} min_faves:20 -filter:replies -filter:retweets since_time:${since}`;
+  return `${keyword} min_faves:20 -filter:replies -filter:retweets -giveaway since_time:${since}`;
 }
 
 /** Strips search operators and odd characters from a model-supplied keyword. */

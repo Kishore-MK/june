@@ -161,12 +161,15 @@ export async function juneToday(ctx: ToolCtx, input: unknown): Promise<ToolResul
     ),
     attempt(() =>
       m && creator.xHandle && xTopics.length > 0
-        ? m.trends("x", xTopics, { limit: TRENDS_PER_FETCH })
+        ? m.trends("x", xTopics, { limit: TRENDS_PER_FETCH, excludeAuthor: creator.xHandle })
         : null,
     ),
     attempt(() =>
       m && creator.igHandle && igTopics.length > 0
-        ? m.trends("instagram", igTopics, { limit: TRENDS_PER_FETCH })
+        ? m.trends("instagram", igTopics, {
+            limit: TRENDS_PER_FETCH,
+            excludeAuthor: creator.igHandle,
+          })
         : null,
     ),
     attempt(() => (m ? m.spentTodayUsd() : 0)),

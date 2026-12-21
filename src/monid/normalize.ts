@@ -187,3 +187,15 @@ export function dedupe(posts: Post[]): Post[] {
     return true;
   });
 }
+
+/**
+ * Giveaway and contest posts ("RT to win", "#concours", "sorteo") get huge engagement but are not
+ * something a creator can ride, so they are never trends. Matched on whole words, any language
+ * June has seen in real results.
+ */
+const GIVEAWAY =
+  /(^|[^\p{L}])(give-?aways?|concours|gagne[zr]|sorteos?|sorteio|airdrops?|(re)?tweet to win|rt to win|rt ?(&|\+|and) ?follow|follow ?(&|\+|and) ?rt)(?![\p{L}])/iu;
+
+export function looksLikeGiveaway(text: string): boolean {
+  return GIVEAWAY.test(text);
+}

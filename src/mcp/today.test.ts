@@ -167,13 +167,15 @@ describe.skipIf(!hasDb)("june_today", () => {
     expect(out.spentTodayUsd).toBe(0.0123);
     expect(out.next).toMatch(/^Write 3 drafts/);
     // plans/06: at most 2 searches per platform.
+    // The creator's own posts are never trends.
     expect(monid.client.trends).toHaveBeenCalledWith("x", ["indie hackers", "dev tools"], {
       limit: 8,
+      excludeAuthor: "demo_x",
     });
     expect(monid.client.trends).toHaveBeenCalledWith(
       "instagram",
       ["buildinpublic", "indiehacker"],
-      { limit: 8 },
+      { limit: 8, excludeAuthor: "demo_ig" },
     );
   });
 

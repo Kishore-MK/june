@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { igKind, igShortcode, rowsAt, safeUrl, toCount, toIso, toViews } from "./normalize";
+import {
+  looksLikeGiveaway as giveaway,
+  igKind,
+  igShortcode,
+  rowsAt,
+  safeUrl,
+  toCount,
+  toIso,
+  toViews,
+} from "./normalize";
 
 describe("normalize helpers", () => {
   it("reads epoch seconds, epoch ms, ISO and X's legacy date", () => {
@@ -51,5 +60,28 @@ describe("normalize helpers", () => {
     expect(rowsAt({ data: { tweets: [1] } }, [["rows"], ["data", "tweets"]])).toEqual([1]);
     expect(rowsAt([2], [["rows"], []])).toEqual([2]);
     expect(rowsAt({ rows: "nope" }, [["rows"]])).toBeNull();
+  });
+});
+
+describe("looksLikeGiveaway", () => {
+  it("catches giveaway and contest posts in the languages seen in real results", () => {
+    for (const t of [
+      "⚠️CHRISTMAS GIVEAWAY! 🎄 1 iPhone 18",
+      "#CONCOURS JOUR 19 🎄 Gagnez un smartphone",
+      "Sorteo de un iPhone",
+      "RT & follow to win",
+      "retweet to win a Pixel",
+      "Big airdrop today",
+    ])
+      expect(giveaway(t)).toBe(true);
+  });
+  it("leaves normal posts alone", () => {
+    for (const t of [
+      "Phones got boring this year",
+      "I give away my secrets in this video",
+      "Winter is here",
+      "Concourse level at the airport",
+    ])
+      expect(giveaway(t)).toBe(false);
   });
 });
