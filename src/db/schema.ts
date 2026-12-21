@@ -49,6 +49,10 @@ export const creators = pgTable("creators", {
    * length, hashtags, top posts per platform). Computed server-side, never by an LLM.
    */
   profileStats: jsonb("profile_stats").$type<Record<string, unknown>>(),
+  /** Format picks, the default format and saved frames. Shape: ContentFormats (contracts.ts). */
+  contentFormats: jsonb("content_formats").$type<Record<string, unknown>>(),
+  /** The last june_research run: { at, urls[] }, for june_show's references check (plans/13). */
+  lastResearch: jsonb("last_research").$type<{ at: string; urls: string[] }>(),
   profileUpdatedAt: timestamp("profile_updated_at", { withTimezone: true }),
   createdAt: createdAt(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -163,6 +167,12 @@ export const drafts = pgTable(
     igCaption: text("ig_caption").notNull(),
     /** Instagram Reel plan (hook, shots, on-screen text, audio) for Higgsfield; null for older drafts. */
     reel: jsonb("reel").$type<Record<string, unknown>>(),
+    /** What to make (plans/13): demo_video, podcast_clip, ... text. Null on older drafts. */
+    format: text("format"),
+    /** The idea's plan: { video } or { image } (VideoPlan / ImagePlan). Null for text and older drafts. */
+    plan: jsonb("plan").$type<Record<string, unknown>>(),
+    /** What June made on Higgsfield: MediaItem[] (contracts.ts). Null until something is made. */
+    media: jsonb("media").$type<Record<string, unknown>[]>(),
     /** Link to the finished Reel video once Claude made it (e.g. with Higgsfield). http(s) only. */
     videoUrl: text("video_url"),
     /** Higgsfield job id while June makes this Reel on the creator's Higgsfield account. */
