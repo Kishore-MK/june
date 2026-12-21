@@ -24,7 +24,7 @@ import {
 } from "@/auth/sessions";
 import { checkKey, parseHandles, parseLegacyKey, type ValidateKey } from "@/auth/setup";
 import { isSameOrigin, redirectTo } from "@/site/dashboard/session";
-import { FIELD, parseOnboardingForm } from "@/site/onboarding/schema";
+import { FIELD, hasAnswers, parseOnboardingForm } from "@/site/onboarding/schema";
 
 const MAX_BODY = 4 * 1024;
 
@@ -148,10 +148,14 @@ export function createSetupHandler(deps: { validateKey: ValidateKey; timeoutMs?:
     if (!handles.ok) return back(handles.errors[0] ?? "expired");
     const answers = parseOnboardingForm(body);
     if (!answers.ok) return back(answers.errors[0] ?? "expired");
+    const startingFresh = handles.value.startingFresh;
+    // Answers are optional hints; store them only when given or when the creator is starting fresh.
+    const onboarding =
+      hasAnswers(answers.value) || startingFresh ? { ...answers.value, startingFresh } : null;
     await saveSetup(creatorId, {
       xHandle: handles.value.xHandle,
       igHandle: handles.value.igHandle,
-      onboarding: { ...answers.value, startingFresh: handles.value.startingFresh },
+      onboarding,
     });
     // Step 3 of Finish setup: connect Monid (the dashboard shows it, skippable).
     return redirectTo(fromSettings ? `${page}?done=saved` : "/dashboard?setup=monid");

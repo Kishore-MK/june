@@ -698,14 +698,19 @@ function PlatformStats({ p }: { p: PlatformProfile }) {
 }
 
 function Answers({ a }: { a: OnboardingAnswers }) {
-  const rows: [string, string][] = [
+  const all: [string, string][] = [
     ["Posts about", a.topics],
-    ...(a.audience ? ([["For", a.audience]] as [string, string][]) : []),
-    ["Goal", GOAL_LABEL[a.goal]],
-    ["Rhythm", cadenceLine(a.cadence)],
+    ["For", a.audience],
+    ["Goal", a.goal ? GOAL_LABEL[a.goal] : ""],
+    [
+      "Rhythm",
+      a.cadence.x !== undefined || a.cadence.instagram !== undefined ? cadenceLine(a.cadence) : "",
+    ],
     ["Sounds", a.tone.map((t) => TONE_LABEL[t]).join(", ")],
-    ["Mostly on", PLATFORM_LABEL[a.mainPlatform]],
+    ["Mostly on", a.mainPlatform ? PLATFORM_LABEL[a.mainPlatform] : ""],
   ];
+  const rows = all.filter(([, v]) => v);
+  if (rows.length === 0) return null;
   return (
     <dl className={s.answers} aria-label="Your answers">
       {rows.map(([k, v]) => (

@@ -1,6 +1,7 @@
 /**
- * Onboarding answers: what June knows about a creator before it has seen a single post.
- * Stored in creators.onboarding (jsonb). Asked once on Finish setup and editable in Settings.
+ * Onboarding answers: optional hints for creators June can't learn from yet ("I'm just starting").
+ * June learns everyone else from their posts, so every field is optional and nothing blocks setup.
+ * Stored in creators.onboarding (jsonb). Shown on Finish setup only for starting-fresh creators.
  * Plain data, never instructions: Claude reads it as typed fields.
  */
 import { z } from "zod";
@@ -52,30 +53,49 @@ const oneLine = (min: number, max: number) =>
     .transform((s) => s.replace(/\s+/g, " ").trim())
     .pipe(z.string().min(min).max(max));
 
+/** Empty form values ("" or an unparsed number) mean "not said". */
+const blank = (v: unknown) =>
+  v === "" || v === null || (typeof v === "number" && Number.isNaN(v)) ? undefined : v;
+
 export const OnboardingAnswers = z.object({
-  /** What they post about, in their words. */
-  topics: oneLine(2, 200),
-  /** Who it's for. Optional: empty string means "not said". */
-  audience: oneLine(0, 160),
-  goal: z.enum(GOALS),
-  cadence: z.object({
-    /** Posts per week on X they want to keep up. */
-    x: z.number().int().min(0).max(21),
-    /** Reels per week on Instagram. */
-    instagram: z.number().int().min(0).max(14),
-  }),
+  /** What they post about, in their words. Empty string means "not said". */
+  topics: oneLine(0, 200).default(""),
+  /** Who it's for. Empty string means "not said". */
+  audience: oneLine(0, 160).default(""),
+  goal: z.preprocess(blank, z.enum(GOALS).optional()),
+  cadence: z
+    .object({
+      /** Posts per week on X they want to keep up. */
+      x: z.preprocess(blank, z.number().int().min(0).max(21).optional()),
+      /** Reels per week on Instagram. */
+      instagram: z.preprocess(blank, z.number().int().min(0).max(14).optional()),
+    })
+    .default({}),
   tone: z
     .array(z.enum(TONES))
-    .min(1)
     .max(4)
+    .default([])
     .transform((t) => [...new Set(t)]),
-  mainPlatform: z.enum(MAIN_PLATFORMS),
+  mainPlatform: z.preprocess(blank, z.enum(MAIN_PLATFORMS).optional()),
   /** "I'm just starting / no posts yet": June has nothing to learn from, so it leans on these answers. */
-  startingFresh: z.boolean(),
+  startingFresh: z.boolean().default(false),
 });
 export type OnboardingAnswers = z.infer<typeof OnboardingAnswers>;
 
-/** The stored answers when complete, else null. Never throws on old or partial rows. */
+/** True when at least one answer was given (startingFresh alone does not count). */
+export function hasAnswers(a: OnboardingAnswers): boolean {
+  return Boolean(
+    a.topics ||
+      a.audience ||
+      a.goal ||
+      a.cadence.x !== undefined ||
+      a.cadence.instagram !== undefined ||
+      a.tone.length > 0 ||
+      a.mainPlatform,
+  );
+}
+
+/** The stored answers, else null. Never throws on old or partial rows. */
 export function readOnboarding(raw: unknown): OnboardingAnswers | null {
   const parsed = OnboardingAnswers.safeParse(raw);
   return parsed.success ? parsed.data : null;
@@ -145,7 +165,9 @@ export const ONBOARDING_MESSAGES: Record<OnboardingError, string> = {
 /** A short sentence for each answer, for the dashboard. */
 export function cadenceLine(c: OnboardingAnswers["cadence"]): string {
   const parts: string[] = [];
-  if (c.x > 0) parts.push(`${c.x} ${c.x === 1 ? "post" : "posts"} on X`);
-  if (c.instagram > 0) parts.push(`${c.instagram} ${c.instagram === 1 ? "Reel" : "Reels"}`);
+  const x = c.x ?? 0;
+  const ig = c.instagram ?? 0;
+  if (x > 0) parts.push(`${x} ${x === 1 ? "post" : "posts"} on X`);
+  if (ig > 0) parts.push(`${ig} ${ig === 1 ? "Reel" : "Reels"}`);
   return parts.length > 0 ? `${parts.join(" and ")} a week` : "No set rhythm yet";
 }

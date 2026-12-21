@@ -222,7 +222,7 @@ export async function saveHandles(
 /** Saves Finish setup / Settings: handles and the full onboarding answers, in one update. */
 export async function saveSetup(
   creatorId: string,
-  input: { xHandle: string | null; igHandle: string | null; onboarding: OnboardingAnswers },
+  input: { xHandle: string | null; igHandle: string | null; onboarding: OnboardingAnswers | null },
 ): Promise<void> {
   await db()
     .update(schema.creators)

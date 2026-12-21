@@ -233,13 +233,13 @@ describe.skipIf(!hasDb)("June accounts on the web", () => {
     expect(none).toContain("/dashboard?error=handles");
     expect(none).toContain("topics=Home+coffee");
     expect(none).toContain("tone=warm%2Cnerdy");
-    // A question left out.
+    // Questions are optional: leaving them out never blocks setup.
     const noTone = location(await setupForm(cookie, form({ ...ANSWERS, x_handle: "mia" }, [])));
-    expect(noTone).toContain("error=tone");
-    const noTopics = location(
-      await setupForm(cookie, form({ ...ANSWERS, topics: " ", x_handle: "mia" })),
+    expect(noTone).toBe(`${baseUrl()}/dashboard?setup=monid`);
+    const tooLong = location(
+      await setupForm(cookie, form({ ...ANSWERS, topics: "x".repeat(201), x_handle: "mia" })),
     );
-    expect(noTopics).toContain("error=topics");
+    expect(tooLong).toContain("error=topics");
 
     const res = await setupForm(
       cookie,

@@ -346,6 +346,15 @@
   border-top: 1px solid var(--line);
 }
 
+/* Finish setup: the "About you" hints only appear for creators who are just starting. */
+.freshOnly {
+  display: none;
+}
+
+.form:has(input[name="starting_fresh"]:checked) .freshOnly {
+  display: block;
+}
+
 .groupTitle {
   margin: 0;
   font-size: 20px;
