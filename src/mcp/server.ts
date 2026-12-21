@@ -27,11 +27,13 @@ import {
 } from "@/core/contracts";
 import { db } from "@/db/client";
 import { monidFor } from "@/monid";
+import { RESEARCH_TOOL_NAME, ResearchInput, ResearchOutput } from "@/research/schema";
 import { siteLinks } from "@/site/install";
 import { type CardFns, fail, type ToolCtx, type ToolDeps, type ToolResult } from "./ctx";
 import { MarkOutput, RememberToolInput, UiGuideInput, UiGuideOutput } from "./schemas";
 import { juneMark } from "./tools/mark";
 import { juneRemember } from "./tools/remember";
+import { juneResearch, RESEARCH_DESCRIPTION } from "./tools/research";
 import { juneShow } from "./tools/show";
 import { juneToday } from "./tools/today";
 import { juneUiGuide } from "./tools/ui-guide";
@@ -226,5 +228,22 @@ export function registerJuneTools(server: McpServer, opts: RegisterOptions = {})
       },
     },
     bind(TOOL_NAMES.uiGuide, (ctx) => juneUiGuide(ctx), opts),
+  );
+
+  server.registerTool(
+    RESEARCH_TOOL_NAME,
+    {
+      title: "Research reference videos",
+      description: RESEARCH_DESCRIPTION,
+      inputSchema: ResearchInput,
+      outputSchema: ResearchOutput,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: true,
+      },
+    },
+    bind(RESEARCH_TOOL_NAME, (ctx, input) => juneResearch(ctx, input), opts),
   );
 }

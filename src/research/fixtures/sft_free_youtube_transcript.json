@@ -1,0 +1,16 @@
+{
+  "_source": "DOCUMENTED SHAPE, NOT A REAL RUN. Built from the public card https://api.monid.ai/public/v1/providers/sft/endpoints/free/youtube/transcript (videoId, language, the full text and timed segments with startMs, durationMs, text). Values are synthetic.",
+  "videoId": "AAAAAAAAAA1",
+  "language": "en",
+  "text": "What if your notes wrote themselves? Meet Notely. You talk, it writes, and every meeting turns into a clean summary in seconds. Here's how it works.",
+  "segments": [
+    { "startMs": 0, "durationMs": 1800, "text": "What if your notes wrote themselves?" },
+    { "startMs": 1800, "durationMs": 1200, "text": "Meet Notely." },
+    {
+      "startMs": 3000,
+      "durationMs": 4000,
+      "text": "You talk, it writes, and every meeting turns into a clean summary in seconds."
+    },
+    { "startMs": 7000, "durationMs": 1500, "text": "Here's how it works." }
+  ]
+}

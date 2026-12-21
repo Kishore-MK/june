@@ -1,0 +1,54 @@
+{
+  "_source": "DOCUMENTED SHAPE, NOT A REAL RUN. Built from the public card https://api.monid.ai/public/v1/providers/sft/endpoints/free/youtube/search (fields id, url, title, channel {id, name, handle}, views, durationSeconds, thumbnailUrl; postedAt, likes, comments can be null) and https://monid.ai/free-youtube-api. The envelope key `videos` is a guess; the reader also accepts results/items/data/bare arrays. Values are synthetic.",
+  "query": "notes app launch video",
+  "videos": [
+    {
+      "id": "AAAAAAAAAA1",
+      "url": "https://www.youtube.com/watch?v=AAAAAAAAAA1",
+      "title": "Introducing Notely: notes that write themselves",
+      "channel": { "id": "UC000000000000000000001", "name": "Notely", "handle": "@notely" },
+      "views": 1250000,
+      "likes": 32000,
+      "comments": 900,
+      "durationSeconds": 74,
+      "postedAt": "2026-10-02T15:00:00.000Z",
+      "text": "Notely is the notes app that...",
+      "thumbnailUrl": "https://i.ytimg.com/vi/AAAAAAAAAA1/hqdefault.jpg"
+    },
+    {
+      "id": "AAAAAAAAAA2",
+      "url": "https://www.youtube.com/shorts/AAAAAAAAAA2",
+      "title": "Why every founder needs a launch video",
+      "channel": {
+        "id": "UC000000000000000000002",
+        "name": "Founder Clips",
+        "handle": "@founderclips"
+      },
+      "views": 48000,
+      "likes": null,
+      "comments": null,
+      "durationSeconds": 42,
+      "postedAt": null,
+      "text": "",
+      "thumbnailUrl": "https://i.ytimg.com/vi/AAAAAAAAAA2/hqdefault.jpg"
+    },
+    {
+      "id": "AAAAAAAAAA3",
+      "url": "javascript:alert(1)",
+      "title": "Unsafe URL row",
+      "channel": { "name": "Bad" },
+      "views": 999999999,
+      "durationSeconds": 30
+    },
+    {
+      "id": "AAAAAAAAAA4",
+      "url": "https://www.youtube.com/watch?v=AAAAAAAAAA4",
+      "title": "Old but huge launch",
+      "channel": { "name": "Legacy Co" },
+      "views": 5000000,
+      "likes": 90000,
+      "durationSeconds": 120,
+      "postedAt": "2021-01-10T00:00:00.000Z"
+    }
+  ]
+}
