@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { type Post, ProfileStats } from "@/core/contracts";
+import { readProfile } from "@/site/dashboard/profile";
 import { computeProfileStats, onboardingView, parseProfileStats, platformStats } from "./index";
 
 const NOW = Date.parse("2026-12-21T12:00:00Z");
@@ -48,8 +49,8 @@ describe("platformStats", () => {
     if (!s) return;
     expect(s.sample).toBe(9);
     expect(s.postsPerWeek).toBeCloseTo((8 / 30) * 7, 1);
-    expect(s.activeWeekdays.slice(0, 2).sort()).toEqual(["Mon", "Tue"]);
-    expect(s.activeHoursUtc.slice(0, 2).sort((a, b) => a - b)).toEqual([9, 14]);
+    expect(s.bestWeekdays.slice(0, 2).sort()).toEqual(["Mon", "Tue"]);
+    expect(s.bestHoursUtc.slice(0, 2).sort((a, b) => a - b)).toEqual([9, 14]);
     expect(s.share.question).toBeCloseTo(1 / 9, 2);
     expect(s.share.hashtags).toBeCloseTo(1 / 9, 2);
     expect(s.share.emoji).toBeCloseTo(1 / 9, 2);
@@ -90,6 +91,25 @@ describe("computeProfileStats", () => {
     expect(stats.x?.topPosts[0]?.text.length).toBeLessThanOrEqual(100);
     expect(parseProfileStats(stats)).toEqual(stats);
     expect(parseProfileStats({ version: 2 })).toBeNull();
+  });
+
+  it("uses field names the dashboard's profile reader accepts", () => {
+    const mon = Date.parse("2026-12-14T14:00:00Z");
+    const stats = computeProfileStats(
+      [
+        post({ postedAt: new Date(mon).toISOString(), url: "https://x.com/me/status/1", likes: 7 }),
+        post({ platform: "instagram", kind: "reel", postedAt: new Date(mon).toISOString() }),
+      ],
+      NOW,
+    );
+    const view = readProfile(stats);
+    const x = view?.platforms.find((p) => p.platform === "x");
+    expect(x?.bestDays).toEqual(["Monday"]);
+    expect(x?.bestHours).toEqual([14]);
+    expect(x?.postsPerWeek).not.toBeNull();
+    expect(x?.medianLength).not.toBeNull();
+    expect(x?.topPosts[0]).toMatchObject({ url: "https://x.com/me/status/1", likes: 7 });
+    expect(view?.platforms.find((p) => p.platform === "instagram")?.reelsShare).toBe(100);
   });
 });
 

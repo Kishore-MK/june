@@ -4,8 +4,9 @@
  */
 import { and, eq } from "drizzle-orm";
 import { afterAll, describe, expect, it, vi } from "vitest";
+import { loadCreator } from "@/auth";
 import { encryptSecret } from "@/auth/crypto";
-import { connections, connectStates, mcpClients } from "@/db/schema";
+import { connections, connectStates, creators, mcpClients } from "@/db/schema";
 import { cleanupCreators, closeDb, hasDb, makeCreator, testDb } from "@/mcp/__fixtures__/harness";
 import {
   type ConnectedToolResult,
@@ -110,6 +111,17 @@ describe.skipIf(!hasDb)("connections (mocked OAuth servers)", () => {
     await db.delete(mcpClients).where(eq(mcpClients.redirectUri, `${BASE}/connect/monid/callback`));
     await cleanupCreators(db);
     await closeDb();
+  });
+
+  it("loadCreator works for keyless creators (they use their Monid connection)", async () => {
+    const creator = await makeCreator(db);
+    await db
+      .update(creators)
+      .set({ monidKeyEnc: null, monidKeyHint: null, monidKeyLookup: null })
+      .where(eq(creators.id, creator.id));
+    const loaded = await loadCreator(creator.id);
+    expect(loaded).toMatchObject({ id: creator.id, monidApiKey: null });
+    await expect(loadCreator("00000000-0000-4000-8000-000000000000")).rejects.toThrow(/Reconnect/);
   });
 
   it("Monid: registers June (DCR), runs PKCE and stores the tokens encrypted", async () => {

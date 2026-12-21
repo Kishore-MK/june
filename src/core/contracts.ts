@@ -156,10 +156,13 @@ export const PlatformProfileStats = z.object({
   sample: z.number().int().nonnegative(),
   /** Original posts per week over the last 30 days. */
   postsPerWeek: z.number().nonnegative(),
-  /** Weekdays they post on most, busiest first (UTC). */
-  activeWeekdays: z.array(z.enum(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"])).max(7),
-  /** Hours (0–23, UTC) they post at most, busiest first. */
-  activeHoursUtc: z.array(z.number().int().min(0).max(23)).max(3),
+  /**
+   * Weekdays they usually post on, most posts first (UTC). Named for the dashboard reader
+   * (src/site/dashboard/profile.ts); it measures activity, not engagement.
+   */
+  bestWeekdays: z.array(z.enum(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"])).max(7),
+  /** Hours (0–23, UTC) they usually post at, most posts first. */
+  bestHoursUtc: z.array(z.number().int().min(0).max(23)).max(3),
   /** Median length in characters, links left out. */
   medianLength: z.number().int().nonnegative(),
   /** Share of posts (0–1) with a question, hashtags, emoji or a link. */
@@ -181,6 +184,8 @@ export const PlatformProfileStats = z.object({
       z.object({
         id: z.string(),
         text: z.string().max(100),
+        url: z.string().nullable(),
+        likes: z.number().nonnegative(),
         /** likes + 2·comments + 3·shares. */
         engagement: z.number().nonnegative(),
         views: z.number().nonnegative().nullable(),

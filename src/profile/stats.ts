@@ -75,6 +75,8 @@ export function platformStats(
     .map((p) => ({
       id: p.id,
       text: trimText(p.text.replace(/\s+/g, " ").trim(), TOP_TEXT_MAX),
+      url: p.url,
+      likes: p.metrics.likes,
       engagement: engagement(p.metrics),
       views: p.metrics.views,
     }));
@@ -82,8 +84,8 @@ export function platformStats(
   return {
     sample: posts.length,
     postsPerWeek: round((recent.length / CADENCE_WINDOW_DAYS) * 7, 1),
-    activeWeekdays: topKeys(days, 4, minDay),
-    activeHoursUtc: topKeys(hours, 3),
+    bestWeekdays: topKeys(days, 4, minDay),
+    bestHoursUtc: topKeys(hours, 3),
     medianLength: Math.round(median(posts.map((p) => visibleLength(p.text)))),
     share: {
       question: shareOf(posts, (p) => stripUrls(p.text).includes("?")),
