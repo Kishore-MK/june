@@ -3,9 +3,9 @@ import type { ReactNode } from "react";
 import { siteBaseUrl } from "@/site/install";
 import "./globals.css";
 
-const TITLE = "June: your posting buddy, inside Claude";
+const TITLE = "June: Claude, 100× better at making content";
 const DESCRIPTION =
-  "3 ready-to-post ideas for X and Instagram every day, in your voice. June learns what works for you.";
+  "June connects Claude to your posts, live trends, top videos and an AI video studio, so it plans, writes and makes your X posts and Instagram Reels.";
 
 export function generateMetadata(): Metadata {
   return {

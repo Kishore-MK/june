@@ -56,12 +56,13 @@ export default async function Home() {
       <main>
         <section className={`${s.wrap} ${s.hero}`}>
           <h1 className={s.title}>
-            <span>Know what to post.</span> <span className={s.titleSoft}>Every day.</span>
+            <span>Claude, 100× better</span> <span className={s.titleSoft}>at making content.</span>
           </h1>
           <div className={s.heroFoot}>
             <p className={s.sub}>
-              Ask June in Claude and get three ideas for X and Instagram, written in your voice. You
-              post the one you like.
+              June plugs into the Claude you already use and connects it to your posts, live trends,
+              top videos and an AI video studio. Claude plans, writes and makes your posts and
+              Reels. You post the ones you like.
             </p>
             <div className={s.ctas}>
               <Link href="/signup" className={`${s.btn} ${s.btnPrimary} ${s.btnLg}`}>
@@ -183,7 +184,7 @@ export default async function Home() {
         <section className={s.wrap} aria-labelledby="start-title">
           <div className={s.final}>
             <h2 id="start-title" className={s.finalTitle}>
-              Your next post is one question away.
+              Keep your Claude. Make it 100× better.
             </h2>
             <div className={s.ctas}>
               <Link href="/signup" className={`${s.btn} ${s.btnPrimary} ${s.btnLg}`}>
