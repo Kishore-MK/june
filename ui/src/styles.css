@@ -934,6 +934,48 @@ h2 {
   text-align: center;
 }
 
+/* ---------- Dashboard link (card chrome, under the card) ---------- */
+
+.jn-dash {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: fit-content;
+  min-height: 44px;
+  margin: 6px auto -10px;
+  padding: 0 14px;
+  border-radius: 999px;
+  color: var(--jn-ink-soft);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+  transition:
+    background-color 160ms var(--jn-ease),
+    color 160ms var(--jn-ease);
+  animation: jn-fade 420ms var(--jn-ease) 280ms both;
+}
+
+.jn-dash__arrow {
+  font-size: 12px;
+  transition: transform 160ms var(--jn-ease);
+}
+
+@media (hover: hover) {
+  .jn-dash:hover {
+    background: var(--jn-soft);
+    color: var(--jn-ink);
+  }
+
+  .jn-dash:hover .jn-dash__arrow {
+    transform: translate(1px, -1px);
+  }
+}
+
+.jn-dash:focus-visible {
+  outline: 2px solid var(--jn-ring);
+  outline-offset: 2px;
+}
+
 /* ---------- Narrow ---------- */
 
 @media (max-width: 360px) {
@@ -1035,6 +1077,7 @@ h2 {
   .jn-note,
   .jn-copybox,
   .jn-clear,
+  .jn-dash,
   .jn-toast {
     animation: jn-fade 150ms linear both;
   }

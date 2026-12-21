@@ -1,10 +1,11 @@
 /**
  * What each OpenUI action does in the host. The Renderer's onAction calls handleAction(event):
- * custom June actions (PostOnX, CopyForIG, Tweak, KillIdea, AnswerRule) and the built-in
- * continue_conversation / open_url events. Pure over injected deps, so it is unit-tested in Node.
+ * custom June actions (PostOnX, CopyForIG, Tweak, KillIdea, AnswerRule), the card chrome's
+ * OpenDashboard, and the built-in continue_conversation / open_url events. Pure over injected
+ * deps, so it is unit-tested in Node.
  */
 import type { ActionEvent } from "@openuidev/lang-core";
-import { type CardMeta, MarkInput, RememberInput, TOOL_NAMES } from "@/core/contracts";
+import { CardMeta, MarkInput, RememberInput, TOOL_NAMES } from "@/core/contracts";
 import type { TweakHow } from "./actions";
 import { resolveDraft } from "./meta";
 import { patchIdea, patchRule, type Store, type ViewState } from "./store";
@@ -40,6 +41,12 @@ export const MAX_MESSAGE_CHARS = 2000;
 
 const X_INTENT = "https://x.com/intent/tweet?text=";
 
+/**
+ * The card's own "See every idea on your dashboard" link (not an OpenUI action, so model-written
+ * layouts don't know it). It opens only the dashboardUrl the server sent in CardMeta.
+ */
+export const OPEN_DASHBOARD = "OpenDashboard";
+
 /** Where "Copy & open Instagram" goes after copying (Instagram has no caption intent on the web). */
 export const INSTAGRAM_URL = "https://www.instagram.com/";
 
@@ -49,8 +56,9 @@ export function xIntentUrl(text: string): string {
 }
 
 /**
- * The only links the card opens (plans/11-experience.md, data flow): the X post intent and
- * Instagram's home page. Everything else, including model-written @OpenUrl, is dropped.
+ * The only links a card action opens (plans/11-experience.md, data flow): the X post intent and
+ * Instagram's home page. Everything else, including model-written @OpenUrl, is dropped. The
+ * dashboard link (OPEN_DASHBOARD) is separate: its URL comes from the server, never from an action.
  */
 export function allowedLink(url: string): string | null {
   if (url === INSTAGRAM_URL) return url;
@@ -148,19 +156,24 @@ export function createActionHandler(deps: ActionDeps) {
     }
   }
 
+  /** Asks the host to open a vetted link; window.open when the host refuses or fails. */
+  async function open(url: string) {
+    try {
+      const r = await host.openLink({ url });
+      if (!r.isError) return;
+    } catch (e) {
+      log("openLink failed", e);
+    }
+    deps.openWindow?.(url);
+  }
+
   async function openUrl(url: string) {
     const safe = allowedLink(url);
     if (!safe) {
       log(`blocked a link outside the allowlist: ${url.slice(0, 60)}`);
       return;
     }
-    try {
-      const r = await host.openLink({ url: safe });
-      if (!r.isError) return;
-    } catch (e) {
-      log("openLink failed", e);
-    }
-    deps.openWindow?.(safe);
+    await open(safe);
   }
 
   async function sendUserMessage(text: string): Promise<boolean> {
@@ -262,6 +275,13 @@ export function createActionHandler(deps: ActionDeps) {
       }
       case "open_url": {
         await openUrl(str(p.url));
+        return;
+      }
+      case OPEN_DASHBOARD: {
+        // Only the server's URL, re-checked (http/https), never one from the event.
+        const url = CardMeta.shape.dashboardUrl.safeParse(meta()?.dashboardUrl).data;
+        if (url) await open(url);
+        else log("no dashboard link on this card");
         return;
       }
       default:

@@ -202,6 +202,8 @@ export const CardMeta = z.object({
   drafts: z.array(Draft),
   ruleProposal: ShowInput.shape.ruleProposal,
   creator: TodayOutput.shape.creator,
+  /** This deployment's web dashboard (every idea June made). http(s) only; the card links to it. */
+  dashboardUrl: z.url({ protocol: /^https?$/ }).optional(),
 });
 export type CardMeta = z.infer<typeof CardMeta>;
 

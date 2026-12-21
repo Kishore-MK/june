@@ -15,6 +15,7 @@ import type { CardFns, CreatorRecord, JuneDb, ToolCtx } from "../ctx";
 
 export const hasDb = Boolean(process.env.DATABASE_URL);
 export const FAKE_KEY = "mk_test_fake_monid_key_0000";
+export const TEST_DASHBOARD_URL = "https://june.test/dashboard";
 
 let client: postgres.Sql | undefined;
 let database: JuneDb | undefined;
@@ -123,6 +124,7 @@ export function makeCtx(
     monidFor: fakeMonid().monidFor,
     card: fakeCard(),
     now: () => new Date(),
+    dashboardUrl: () => TEST_DASHBOARD_URL,
     ...over,
   };
 }
