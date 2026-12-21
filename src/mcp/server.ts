@@ -18,6 +18,8 @@ import { creatorIdFrom, loadCreator } from "@/auth";
 import * as card from "@/card";
 import {
   CARD_RESOURCE_URI,
+  FormatInput,
+  FormatState,
   MarkInput,
   RememberOutput,
   ShowInput,
@@ -40,6 +42,7 @@ import { RESEARCH_TOOL_NAME, ResearchInput, ResearchOutput } from "@/research/sc
 import { siteLinks } from "@/site/install";
 import { type CardFns, fail, type ToolCtx, type ToolDeps, type ToolResult } from "./ctx";
 import { MarkOutput, RememberToolInput, UiGuideInput, UiGuideOutput } from "./schemas";
+import { juneFormat } from "./tools/format";
 import { juneMark } from "./tools/mark";
 import {
   juneProfileSave,
@@ -312,5 +315,27 @@ export function registerJuneTools(server: McpServer, opts: RegisterOptions = {})
       _meta: { ui: { resourceUri: CARD_RESOURCE_URI, visibility: ["app"] } },
     },
     bind(PROFILE_SAVE_TOOL, juneProfileSave, opts),
+  );
+
+  // Card-only: the format picker, "Make it your default?" and the frame chips (plans/13).
+  // Appended last (stable order).
+  registerAppTool(
+    server,
+    TOOL_NAMES.format,
+    {
+      title: "Save the creator's format choice",
+      description:
+        "Called by the June card when the creator picks a format in the picker, makes it their default or says Not yet, or changes an idea's frame (aspect ratio and resolution). It updates this creator's format memory and returns it. It is hidden from the model and never needs to be called from chat.",
+      inputSchema: FormatInput,
+      outputSchema: FormatState,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+      _meta: { ui: { resourceUri: CARD_RESOURCE_URI, visibility: ["app"] } },
+    },
+    bind(TOOL_NAMES.format, juneFormat, opts),
   );
 }

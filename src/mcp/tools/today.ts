@@ -1,11 +1,13 @@
 /**
  * june_today: the context bundle (plans/03). Loads the creator's voice and rules, fetches their
  * posts and niche trends through Monid in parallel, runs the learn engine, and tells Claude what to
- * do next. A failing platform becomes a warning; it never fails the whole call.
+ * do next, including whether to ask the format first (plans/13). A failing platform becomes a
+ * warning; it never fails the whole call.
  */
 import { and, desc, eq, gte, isNotNull, isNull, ne } from "drizzle-orm";
 import { isConnected } from "@/connect";
 import {
+  type FormatState,
   type Platform,
   type Post,
   Post as PostSchema,
@@ -17,6 +19,7 @@ import {
   type TrendSummary,
 } from "@/core/contracts";
 import { drafts } from "@/db/schema";
+import { formatState } from "@/formats/state";
 import {
   findObservation,
   matchDrafts,
@@ -29,7 +32,8 @@ import type { MonidClient } from "@/monid";
 import { loadProfileRow, onboardingView, type ProfileRow, refreshProfileStats } from "@/profile";
 import { type CreatorRecord, fail, ok, RECONNECT, type ToolCtx, type ToolResult } from "../ctx";
 import { fitToday } from "./budget";
-import { buildNext } from "./next";
+import { loadContentFormats } from "./format";
+import { buildNext, nextFormat } from "./next";
 import { isProfileConfirmed } from "./profile-save";
 import { activeRules, creatorHandles, decidedKeys, loadVoice } from "./queries";
 
@@ -132,6 +136,7 @@ function notConnected(
     voice: TodayOutput["voice"];
     rules: TodayOutput["rules"];
     profileRow: ProfileRow | null;
+    format: FormatState;
   },
 ): ToolResult<TodayOutput> {
   const link = ctx.dashboardUrl();
@@ -152,6 +157,7 @@ function notConnected(
     ),
     profile: profileBlock(s.profileRow, false),
     profileConfirmed: isProfileConfirmed(s.profileRow?.onboarding),
+    format: s.format,
   });
   return ok(out, JSON.stringify(out));
 }
@@ -180,12 +186,15 @@ export async function juneToday(ctx: ToolCtx, input: unknown): Promise<ToolResul
     apiKey = null;
   }
   const creator = { id: creatorId, xHandle: handles.x, igHandle: handles.instagram };
-  const [voice, rules, decided, profileRow] = await Promise.all([
+  const [voice, rules, decided, profileRow, contentFormats] = await Promise.all([
     loadVoice(db, creatorId),
     activeRules(db, creatorId),
     decidedKeys(db, creatorId),
     loadProfileRow(db, creatorId),
+    loadContentFormats(db, creatorId),
   ]);
+  // Ask the format until the creator has a default, except within 6 h of a pick (plans/13).
+  const format = formatState(contentFormats, ctx.now());
 
   const warnings: string[] = [];
   const warn = (label: string, message: string) => {
@@ -206,7 +215,7 @@ export async function juneToday(ctx: ToolCtx, input: unknown): Promise<ToolResul
       connected = false;
     }
     if (!connected) {
-      return notConnected(ctx, { creator, voice, rules, profileRow });
+      return notConnected(ctx, { creator, voice, rules, profileRow, format });
     }
   }
   let monid: MonidClient | null = null;
@@ -399,9 +408,11 @@ export async function juneToday(ctx: ToolCtx, input: unknown): Promise<ToolResul
       hasFocus: Boolean(parsed.data.focus?.trim()),
       hasOnboarding: onboardingView(profileRow?.onboarding) !== null,
       platforms: { x: Boolean(creator.xHandle), instagram: Boolean(creator.igHandle) },
+      format: nextFormat(format),
     }),
     profile: profileBlock(profileRowNow, posts.length > 0),
     profileConfirmed: isProfileConfirmed(profileRowNow?.onboarding),
+    format,
   });
 
   // The model-facing text mirrors structuredContent: hosts differ in which of the two they show
