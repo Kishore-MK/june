@@ -246,6 +246,10 @@ describe.skipIf(!hasDb)("dashboard routes and data", () => {
     expect(data.monid).toMatchObject({ runs: 1, spentUsd: 0.00025 });
     expect(data.claude).toMatchObject({ connected: true, clientName: "Claude" });
     expect(data.postsTracked).toBe(4);
+    // The chart: 30 UTC days ending today; all three ideas are from today, one of them posted.
+    expect(data.daily).toHaveLength(30);
+    expect(data.daily.at(-1)).toMatchObject({ ideas: 3, posted: 1 });
+    expect(data.daily.slice(0, -1).every((d) => d.ideas === 0)).toBe(true);
   });
 
   it("signs Claude out of June but keeps the history", async () => {

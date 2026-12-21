@@ -6,43 +6,42 @@
  * may answer from another connector.
  */
 export interface AskJune {
-  id: string;
-  emoji: string;
+  id: "today" | "results" | "week" | "voice";
   label: string;
-  tone: "peach" | "lilac" | "mint" | "sun";
+  /** One short line under the label: what June does with it. */
+  hint: string;
   prompt: string;
 }
 
 export const ASK_JUNE: readonly AskJune[] = [
   {
     id: "today",
-    emoji: "✍️",
     label: "What should I post today?",
-    tone: "peach",
+    hint: "Today’s trends, in your voice",
     prompt: "June, what should I post today? Show me your ideas in the June card.",
   },
   {
     id: "results",
-    emoji: "📈",
     label: "How did my posts do?",
-    tone: "mint",
+    hint: "What worked, and why",
     prompt: "June, how did my recent posts do, and what is working for me?",
   },
   {
     id: "week",
-    emoji: "🗓️",
     label: "Plan my week",
-    tone: "lilac",
+    hint: "X and Instagram, day by day",
     prompt: "June, plan my X and Instagram posts for this week, in a week view.",
   },
   {
     id: "voice",
-    emoji: "🎙️",
     label: "Fix my voice",
-    tone: "sun",
+    hint: "Tell June how you really sound",
     prompt: "June, update my voice. I sound like this: ",
   },
 ];
+
+/** The prompt behind the top bar's "Ask June in Claude" button. */
+export const TODAY_PROMPT = ASK_JUNE[0]?.prompt ?? "June, what should I post today?";
 
 /** First chat after adding June: June learns the creator's voice from their public posts. */
 export const FIRST_PROMPT = "Hi June! Set me up and tell me what I should post today.";

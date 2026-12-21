@@ -1,14 +1,29 @@
 "use client";
 
 import { useState } from "react";
+import { CheckIcon, CopyIcon } from "./icons";
 
-/** Copies a prompt, for when a Claude link loses its text (for example after a sign-in page). */
-export function CopyPrompt({ text, className }: { text: string; className?: string }) {
+/**
+ * Copies a prompt, for when a Claude link loses its text (for example after a sign-in page).
+ * `compact` shows only the icon; the accessible name always says what it does.
+ */
+export function CopyPrompt({
+  text,
+  className,
+  compact = false,
+  label = "Copy",
+}: {
+  text: string;
+  className?: string;
+  compact?: boolean;
+  label?: string;
+}) {
   const [copied, setCopied] = useState(false);
   return (
     <button
       type="button"
       className={className}
+      data-copied={copied ? "" : undefined}
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(text);
@@ -19,8 +34,10 @@ export function CopyPrompt({ text, className }: { text: string; className?: stri
         }
       }}
       aria-label={copied ? "Copied" : "Copy the message"}
+      title={compact ? "Copy the message" : undefined}
     >
-      {copied ? "Copied" : "Copy"}
+      {copied ? <CheckIcon size={18} /> : <CopyIcon size={18} />}
+      {compact ? null : <span>{copied ? "Copied" : label}</span>}
     </button>
   );
 }
