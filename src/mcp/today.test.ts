@@ -195,6 +195,17 @@ describe.skipIf(!hasDb)("june_today", () => {
     expect(JSON.stringify(out)).not.toContain(FAKE_KEY);
   });
 
+  it("does not repeat the platform when the Monid warning already names it", async () => {
+    const creator = await makeCreator(db);
+    const monid = fakeMonid({
+      x: questionWinsFixture(),
+      instagram: questionWinsFixture(),
+      warnings: { x: "x: that account wasn't found or is private" },
+    });
+    const out = success(await juneToday(makeCtx(db, creator, { monidFor: monid.monidFor }), {}));
+    expect(out.warnings).toEqual(["x: that account wasn't found or is private"]);
+  });
+
   it("still answers when the Monid client cannot be created", async () => {
     const creator = await makeCreator(db);
     await db.insert(voiceProfiles).values({ creatorId: creator.id, profile: VOICE });

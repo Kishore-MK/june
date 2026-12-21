@@ -130,7 +130,11 @@ export async function juneToday(ctx: ToolCtx, input: unknown): Promise<ToolResul
 
   const warnings: string[] = [];
   const warn = (label: string, message: string) => {
-    const w = trimText(`${label}: ${redact(message, creator.monidApiKey)}`, 160);
+    const text = redact(message, creator.monidApiKey);
+    // Monid client warnings already start with the platform ("x: …"): don't label them twice.
+    const platform = label.split(" ")[0] ?? label;
+    const labelled = text.toLowerCase().startsWith(`${platform}:`) ? text : `${label}: ${text}`;
+    const w = trimText(labelled, 160);
     if (!warnings.includes(w)) warnings.push(w);
   };
 
