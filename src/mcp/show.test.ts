@@ -1,7 +1,15 @@
+import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterAll, describe, expect, it } from "vitest";
-import { CardMeta, type DraftInput, ShowOutput } from "@/core/contracts";
-import { drafts, rules } from "@/db/schema";
+import {
+  CardMeta,
+  ContentFormats,
+  type DraftInput,
+  type ImagePlan,
+  ShowOutput,
+  type VideoPlan,
+} from "@/core/contracts";
+import { creators, drafts, rules } from "@/db/schema";
 import {
   cleanupCreators,
   closeDb,
@@ -56,6 +64,63 @@ const DRAFTS: DraftInput[] = [
   },
 ];
 
+/** A demo video plan that passes every check: opens on a face, beats in order, one 8 s AI shot. */
+const DEMO_PLAN: VideoPlan = {
+  hook: { say: "I tried to break my own support agent.", onScreen: "Trying to break my agent" },
+  seconds: 78,
+  beats: [
+    { at: 0, say: "I tried to break my own support agent.", show: "Me at my desk", source: "film" },
+    { at: 3, say: "Attempt one: the package never arrived.", show: "The chat", source: "screen" },
+    {
+      at: 18,
+      show: "A parcel on a doorstep",
+      source: "ai",
+      prompt: "A cardboard parcel on a doorstep, slow push-in, soft daylight, stylized",
+    },
+    { at: 26, say: "Attempt two: I get angry.", show: "The chat again", source: "screen" },
+    { at: 70, show: "End card", source: "graphic", onScreen: "Knows when to say no" },
+  ],
+  ending: "A good agent knows when to say no.",
+};
+
+const IDEA = { trend: "ai agents", why: "Launch videos win on X right now", score: 8 };
+
+const DEMO: DraftInput = {
+  ...IDEA,
+  format: "demo_video",
+  xText: "I tried to break my own support agent. It held.",
+  video: DEMO_PLAN,
+};
+
+const CAROUSEL_PLAN: ImagePlan = {
+  takeaway: "Agents fail at the handoff, not the model",
+  slides: [
+    {
+      headline: "Where agents break",
+      visual: "A flow with 4 labelled boxes",
+      source: "ai",
+      prompt: "A flow diagram: Ask, Plan, Act, Handoff",
+    },
+    {
+      headline: "It's the handoff",
+      visual: "The Handoff box in the accent colour",
+      source: "ai",
+      prompt: "One box labelled Handoff, highlighted",
+    },
+    { headline: "Send this to your team", visual: "Plain end slide", source: "screenshot" },
+  ],
+};
+
+const CAROUSEL: DraftInput = {
+  ...IDEA,
+  format: "carousel",
+  xText: "Agents fail at the handoff.",
+  igCaption: "Agents fail at the handoff, not the model. Save this for your next build.",
+  image: CAROUSEL_PLAN,
+};
+
+const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
+
 function success<T>(r: ToolResult<T>) {
   if (r.isError) throw new Error(`expected success, got: ${r.content[0]?.text}`);
   return r;
@@ -73,6 +138,17 @@ describe("idemKey", () => {
     expect(idemKey("a", d)).not.toBe(idemKey("b", d));
     expect(idemKey("a", d)).not.toBe(idemKey("a", { ...d, igCaption: "other" }));
     expect(idemKey("a", d)).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("keeps the old idem key for legacy drafts", () => {
+    expect(idemKey("c", { xText: "a", igCaption: "" })).toBe(sha256("c\na\n"));
+    // A format (or a plan) makes it a different idea: the same text in two formats is two rows.
+    const withFormat = idemKey("c", { xText: "a", igCaption: "", format: "text" });
+    expect(withFormat).toBe(sha256("c\na\n\ntext\nnull"));
+    const video = { video: DEMO_PLAN };
+    expect(idemKey("c", { xText: "a", igCaption: "", format: "demo_video", plan: video })).toBe(
+      sha256(`c\na\n\ndemo_video\n${JSON.stringify(video)}`),
+    );
   });
 });
 
@@ -263,16 +339,355 @@ describe.skipIf(!hasDb)("june_show", () => {
     }
   });
 
-  it("refuses an Instagram idea without a Reel plan, and an idea for no platform", async () => {
+  it("refuses an Instagram caption alone, and an idea for no platform", async () => {
     const creator = await makeCreator(db);
     const captionOnly = { xText: "Hi", igCaption: "cap", trend: "t", why: "w", score: 5 };
     const text = errorText(await juneShow(makeCtx(db, creator), { drafts: [captionOnly] }));
-    expect(text).toContain("Instagram ideas are Reels");
+    expect(text).toContain("add format");
+    expect(text).toContain("never a caption alone");
     const none = errorText(
-      await juneShow(makeCtx(db, creator), { drafts: [{ trend: "t", why: "w", score: 5 }] }),
+      await juneShow(makeCtx(db, creator), {
+        drafts: [{ format: "talking_video", video: DEMO_PLAN, ...IDEA }],
+      }),
     );
     expect(none).toContain("xText");
-    expect(none).toContain("reel");
+    expect(none).toContain("igCaption");
+  });
+
+  // ---------- Formats and plans (plans/13, plans/14 Task 1) ----------
+
+  async function rowsOf(creatorId: string) {
+    return db.select().from(drafts).where(eq(drafts.creatorId, creatorId));
+  }
+
+  async function contentFormatsOf(creatorId: string) {
+    const [row] = await db
+      .select({ cf: creators.contentFormats })
+      .from(creators)
+      .where(eq(creators.id, creatorId));
+    return ContentFormats.parse(row?.cf ?? {});
+  }
+
+  function withPlan(over: Partial<VideoPlan>): DraftInput {
+    return { ...DEMO, video: { ...DEMO_PLAN, ...over } };
+  }
+
+  it("X-only creator: a demo_video with a video plan is stored and shown", async () => {
+    const xOnly = await makeCreator(db, { igHandle: null });
+    const ctx = makeCtx(db, xOnly);
+    const res = success(await juneShow(ctx, { drafts: [DEMO] }));
+    expect(res.structuredContent.draftIds).toHaveLength(1);
+    expect(res.structuredContent.notes).toBeUndefined();
+
+    const [row] = await rowsOf(xOnly.id);
+    expect(row?.format).toBe("demo_video");
+    expect(row?.igCaption).toBe("");
+    const plan = row?.plan as { video: VideoPlan };
+    expect(plan.video.frames?.x).toEqual({ aspect: "16:9", resolution: "720p" });
+    // Frames are filled only for the platforms the idea is for.
+    expect(plan.video.frames?.instagram).toBeUndefined();
+    expect(plan.video.beats).toEqual(DEMO_PLAN.beats);
+
+    const [shown] = CardMeta.parse(res._meta).drafts;
+    expect(shown?.format).toBe("demo_video");
+    expect(shown?.video?.hook).toEqual(DEMO_PLAN.hook);
+    expect(shown?.video?.frames?.x).toEqual({ aspect: "16:9", resolution: "720p" });
+    expect(shown?.xText).toBe(DEMO.xText);
+    expect(shown?.reel).toBeUndefined();
+
+    // Shown again: the same row.
+    const again = success(await juneShow(ctx, { drafts: [DEMO] }));
+    expect(again.structuredContent.draftIds).toEqual(res.structuredContent.draftIds);
+    expect(await rowsOf(xOnly.id)).toHaveLength(1);
+  });
+
+  it("refuses a new idea without format", async () => {
+    const creator = await makeCreator(db);
+    const { format: _, ...noFormat } = DEMO;
+    const text = errorText(await juneShow(makeCtx(db, creator), { drafts: [noFormat] }));
+    expect(text).toContain("drafts.0");
+    expect(text).toContain("add format");
+    expect(await rowsOf(creator.id)).toHaveLength(0);
+  });
+
+  it("refuses text with igCaption", async () => {
+    const creator = await makeCreator(db);
+    const draft = { ...IDEA, format: "text", xText: "Short take", igCaption: "cap" };
+    const text = errorText(await juneShow(makeCtx(db, creator), { drafts: [draft] }));
+    expect(text).toContain("text is X only");
+  });
+
+  it("refuses a video format without video", async () => {
+    const creator = await makeCreator(db);
+    const draft = { ...IDEA, format: "talking_video", xText: "Watch this" };
+    const text = errorText(await juneShow(makeCtx(db, creator), { drafts: [draft] }));
+    expect(text).toContain("drafts.0");
+    expect(text).toContain("needs video");
+  });
+
+  it("refuses a diagram without image", async () => {
+    const creator = await makeCreator(db);
+    const draft = { ...IDEA, format: "diagram", xText: "How it works", video: DEMO_PLAN };
+    const text = errorText(await juneShow(makeCtx(db, creator), { drafts: [draft] }));
+    expect(text).toContain("needs image");
+  });
+
+  it("refuses a first beat that is a graphic", async () => {
+    const creator = await makeCreator(db);
+    const beats = DEMO_PLAN.beats.map((b, i) =>
+      i === 0 ? { at: 0, show: "Title card", source: "graphic" as const } : b,
+    );
+    const text = errorText(await juneShow(makeCtx(db, creator), { drafts: [withPlan({ beats })] }));
+    expect(text).toContain("open on a face or the product");
+  });
+
+  it("refuses beats out of time order", async () => {
+    const creator = await makeCreator(db);
+    // 0, 26, 18, 3, 70: the second and fourth beats swapped.
+    const beats = DEMO_PLAN.beats.map((b, i) => ({ ...b, at: [0, 26, 18, 3, 70][i] ?? b.at }));
+    const text = errorText(await juneShow(makeCtx(db, creator), { drafts: [withPlan({ beats })] }));
+    expect(text).toContain("time order");
+  });
+
+  it("refuses an AI shot outside 4–15 s", async () => {
+    const creator = await makeCreator(db);
+    // The AI beat at 18 s now runs until 40 s: 22 s, longer than one AI clip.
+    const beats = DEMO_PLAN.beats.map((b, i) => (i === 3 ? { ...b, at: 40 } : b));
+    const text = errorText(await juneShow(makeCtx(db, creator), { drafts: [withPlan({ beats })] }));
+    expect(text).toContain("4–15 s");
+  });
+
+  it("refuses a 141 s demo for X, and accepts 170 s for Instagram only", async () => {
+    const creator = await makeCreator(db);
+    const text = errorText(
+      await juneShow(makeCtx(db, creator), { drafts: [withPlan({ seconds: 141 })] }),
+    );
+    expect(text).toContain("140");
+
+    const igOnly = await makeCreator(db, { xHandle: null });
+    const { xText: _, ...noX } = withPlan({ seconds: 170 });
+    const res = success(
+      await juneShow(makeCtx(db, igOnly), {
+        drafts: [{ ...noX, igCaption: "I tried to break my own agent." }],
+      }),
+    );
+    expect(res.structuredContent.draftIds).toHaveLength(1);
+    const [row] = await rowsOf(igOnly.id);
+    expect((row?.plan as { video: VideoPlan } | undefined)?.video.frames).toEqual({
+      instagram: { aspect: "9:16", resolution: "720p" },
+    });
+  });
+
+  it("refuses an Instagram carousel at 16:9", async () => {
+    const creator = await makeCreator(db);
+    const draft = {
+      ...CAROUSEL,
+      image: { ...CAROUSEL_PLAN, frames: { instagram: { aspect: "16:9", resolution: "2k" } } },
+    };
+    const text = errorText(await juneShow(makeCtx(db, creator), { drafts: [draft] }));
+    expect(text).toContain("1:1, 4:5 or 3:4");
+  });
+
+  it("refuses a carousel with 2 slides and a diagram with 5", async () => {
+    const creator = await makeCreator(db);
+    const two = {
+      ...CAROUSEL,
+      image: { ...CAROUSEL_PLAN, slides: CAROUSEL_PLAN.slides.slice(0, 2) },
+    };
+    expect(errorText(await juneShow(makeCtx(db, creator), { drafts: [two] }))).toContain("3–10");
+    const slide = CAROUSEL_PLAN.slides[0] as ImagePlan["slides"][number];
+    const five = {
+      ...CAROUSEL,
+      format: "diagram",
+      image: { ...CAROUSEL_PLAN, slides: [slide, slide, slide, slide, slide] },
+    };
+    expect(errorText(await juneShow(makeCtx(db, creator), { drafts: [five] }))).toContain("1–4");
+  });
+
+  it("stores a carousel for both platforms with each platform's frame", async () => {
+    const creator = await makeCreator(db);
+    const res = success(await juneShow(makeCtx(db, creator), { drafts: [CAROUSEL] }));
+    expect(res.structuredContent.draftIds).toHaveLength(1);
+    const [row] = await rowsOf(creator.id);
+    expect(row?.format).toBe("carousel");
+    expect(row?.igCaption).toBe(CAROUSEL.igCaption);
+    expect((row?.plan as { image: ImagePlan } | undefined)?.image.frames).toEqual({
+      x: { aspect: "4:5", resolution: "2k" },
+      instagram: { aspect: "4:5", resolution: "2k" },
+    });
+    const [shown] = CardMeta.parse(res._meta).drafts;
+    expect(shown?.image?.takeaway).toBe(CAROUSEL_PLAN.takeaway);
+    expect(shown?.format).toBe("carousel");
+  });
+
+  it("uses the creator's saved frame, and a frame Claude passes over both", async () => {
+    const creator = await makeCreator(db);
+    await db
+      .update(creators)
+      .set({
+        contentFormats: {
+          frames: { demo_video: { x: { aspect: "9:16", resolution: "1080p" } } },
+        },
+      })
+      .where(eq(creators.id, creator.id));
+    success(await juneShow(makeCtx(db, creator), { drafts: [DEMO] }));
+    const asked = withPlan({ frames: { x: { aspect: "1:1", resolution: "720p" } } });
+    success(await juneShow(makeCtx(db, creator), { drafts: [{ ...asked, xText: "Other" }] }));
+    const rows = await rowsOf(creator.id);
+    const frames = rows.map((r) => (r.plan as { video: VideoPlan }).video.frames?.x);
+    expect(frames).toContainEqual({ aspect: "9:16", resolution: "1080p" });
+    expect(frames).toContainEqual({ aspect: "1:1", resolution: "720p" });
+  });
+
+  it("requires a research reference when the last research returned urls", async () => {
+    const creator = await makeCreator(db);
+    const url = "https://youtube.com/watch?v=a";
+    await db
+      .update(creators)
+      .set({ lastResearch: { at: new Date().toISOString(), urls: [url] } })
+      .where(eq(creators.id, creator.id));
+    const ctx = makeCtx(db, creator);
+    const none = errorText(await juneShow(ctx, { drafts: [DEMO] }));
+    expect(none).toContain("june_research");
+    const other = withPlan({
+      references: [{ title: "Another video", url: "https://youtube.com/watch?v=b", why: "w" }],
+    });
+    expect(errorText(await juneShow(ctx, { drafts: [other] }))).toContain("june_research");
+    expect(await rowsOf(creator.id)).toHaveLength(0);
+
+    const cited = withPlan({ references: [{ title: "Kettle returns", url, why: "Same hook" }] });
+    success(await juneShow(ctx, { drafts: [cited] }));
+    // The same video with a www. host still counts.
+    const loose = withPlan({
+      references: [{ title: "Kettle", url: "https://www.youtube.com/watch?v=a", why: "w" }],
+    });
+    success(await juneShow(ctx, { drafts: [{ ...loose, xText: "Loose link" }] }));
+  });
+
+  it("references are optional when last research is null, empty, or older than 24 h", async () => {
+    const fresh = await makeCreator(db);
+    success(await juneShow(makeCtx(db, fresh), { drafts: [DEMO] }));
+
+    const empty = await makeCreator(db);
+    await db
+      .update(creators)
+      .set({ lastResearch: { at: new Date().toISOString(), urls: [] } })
+      .where(eq(creators.id, empty.id));
+    success(await juneShow(makeCtx(db, empty), { drafts: [DEMO] }));
+
+    const old = await makeCreator(db);
+    const dayAgo = new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString();
+    await db
+      .update(creators)
+      .set({ lastResearch: { at: dayAgo, urls: ["https://youtube.com/watch?v=a"] } })
+      .where(eq(creators.id, old.id));
+    success(await juneShow(makeCtx(db, old), { drafts: [DEMO] }));
+  });
+
+  it("notes a 16:9 video for Instagram", async () => {
+    const creator = await makeCreator(db);
+    const draft = {
+      ...withPlan({ frames: { instagram: { aspect: "16:9", resolution: "720p" } } }),
+      igCaption: "I tried to break my own support agent.",
+    };
+    const res = success(await juneShow(makeCtx(db, creator), { drafts: [draft] }));
+    const out = ShowOutput.parse(res.structuredContent);
+    expect(out.notes).toHaveLength(1);
+    expect(out.notes?.[0]).toContain("drafts.0");
+    expect(out.notes?.[0]).toContain("letterboxed");
+    expect(res.content[0]?.text).toContain("letterboxed");
+  });
+
+  it("stores and shows a legacy reel draft for an Instagram creator", async () => {
+    const igOnly = await makeCreator(db, { xHandle: null });
+    const res = success(await juneShow(makeCtx(db, igOnly), { drafts: [{ ...IDEA, reel: REEL }] }));
+    const [row] = await rowsOf(igOnly.id);
+    expect(row?.format).toBeNull();
+    expect(row?.plan).toBeNull();
+    // Unchanged idem key: an old card's draft and the same draft shown now are one row.
+    expect(row?.idemKey).toBe(sha256(`${igOnly.id}\n\n${REEL.caption}`));
+    const [shown] = CardMeta.parse(res._meta).drafts;
+    expect(shown?.reel?.hook).toBe(REEL.hook);
+    expect(shown?.igCaption).toBe(REEL.caption);
+    // Legacy mapping for the card: a Reel without A-roll is an AI video, with A-roll a talking one.
+    expect(shown?.format).toBe("ai_video");
+
+    const talking = { ...REEL, aroll: [{ line: "Here's the one tool I kept", seconds: 4 }] };
+    const res2 = success(
+      await juneShow(makeCtx(db, igOnly), {
+        drafts: [{ ...IDEA, reel: { ...talking, caption: "Another caption" } }],
+      }),
+    );
+    expect(CardMeta.parse(res2._meta).drafts[0]?.format).toBe("talking_video");
+
+    const xOnly = await makeCreator(db, { igHandle: null });
+    const res3 = success(
+      await juneShow(makeCtx(db, xOnly), { drafts: [{ ...IDEA, xText: "Plain take" }] }),
+    );
+    expect(CardMeta.parse(res3._meta).drafts[0]?.format).toBe("text");
+  });
+
+  it("records a pick when none in the last 6 hours, not again in the same sitting", async () => {
+    const creator = await makeCreator(db);
+    const ctx = makeCtx(db, creator);
+    const first = success(await juneShow(ctx, { drafts: [DEMO] }));
+    let cf = await contentFormatsOf(creator.id);
+    expect(cf.picks.map((p) => p.format)).toEqual(["demo_video"]);
+    expect(CardMeta.parse(first._meta).format).toMatchObject({ ask: false, current: "demo_video" });
+
+    success(await juneShow(ctx, { drafts: [CAROUSEL] }));
+    cf = await contentFormatsOf(creator.id);
+    expect(cf.picks).toHaveLength(1);
+
+    // A pick from 7 hours ago is another sitting: this one counts.
+    const old = new Date(Date.now() - 7 * 60 * 60 * 1000).toISOString();
+    const other = await makeCreator(db);
+    await db
+      .update(creators)
+      .set({ contentFormats: { picks: [{ format: "diagram", at: old }], pickCount: 1 } })
+      .where(eq(creators.id, other.id));
+    success(await juneShow(makeCtx(db, other), { drafts: [CAROUSEL] }));
+    cf = await contentFormatsOf(other.id);
+    expect(cf.picks.map((p) => p.format)).toEqual(["diagram", "carousel"]);
+    expect(cf.pickCount).toBe(2);
+
+    // Legacy drafts (no format) are not a pick.
+    const legacy = await makeCreator(db);
+    success(await juneShow(makeCtx(db, legacy), { drafts: [{ ...IDEA, xText: "Plain take" }] }));
+    expect((await contentFormatsOf(legacy.id)).picks).toHaveLength(0);
+  });
+
+  it("ask shows the picker", async () => {
+    const creator = await makeCreator(db);
+    const card = fakeCard();
+    const ask = { suggested: "podcast_clip", why: "Your interview clip is trending" };
+    const res = success(await juneShow(makeCtx(db, creator, { card }), { ask }));
+    expect(res.structuredContent.draftIds).toEqual([]);
+    const meta = CardMeta.parse(res._meta);
+    expect(meta.ask).toEqual(ask);
+    expect(meta.format?.ask).toBe(true);
+    expect(meta.drafts).toEqual([]);
+    expect(card.draftsToOpenUI.mock.calls[0]?.[0]).toMatchObject({ ask });
+    expect(res.content[0]?.text).toContain("picker");
+    expect(await rowsOf(creator.id)).toHaveLength(0);
+    expect((await contentFormatsOf(creator.id)).picks).toHaveLength(0);
+  });
+
+  it("ask refuses text for a creator without X, and ask with drafts", async () => {
+    const igOnly = await makeCreator(db, { xHandle: null });
+    const ask = { suggested: "text", why: "Short and quick" };
+    const text = errorText(await juneShow(makeCtx(db, igOnly), { ask }));
+    expect(text).toContain("ask.suggested");
+    expect(text).toContain("X only");
+
+    const creator = await makeCreator(db);
+    const both = errorText(
+      await juneShow(makeCtx(db, creator), {
+        ask: { suggested: "demo_video", why: "w" },
+        drafts: [DEMO],
+      }),
+    );
+    expect(both).toContain("not both");
   });
 
   it("tells the model to reconnect for an unknown creator", async () => {
