@@ -93,7 +93,7 @@ export function FinishSetup(props: {
       <p className={s.lede}>
         {settings
           ? "Your handles and what June knows about you."
-          : `Hi ${props.name}. A few taps, then connect Monid. June uses this until it has seen your posts.`}
+          : `Hi ${props.name}. Add your handles, then connect Monid. June learns the rest from your posts.`}
       </p>
       <Alert text={topAlert} />
       {done && !err ? <p className={s.notice}>{done}</p> : null}
@@ -189,12 +189,19 @@ export function FinishSetup(props: {
           </fieldset>
         </section>
 
-        <section className={s.group} aria-labelledby="g-you">
+        <section
+          className={settings ? s.group : `${s.group} ${s.freshOnly}`}
+          aria-labelledby="g-you"
+        >
           <h2 id="g-you" className={s.groupTitle}>
             {settings ? null : <span className={s.groupNum}>2</span>}
             About you
           </h2>
-          <p className={s.groupHint}>So June’s ideas sound like you from day one.</p>
+          <p className={s.groupHint}>
+            {settings
+              ? "All optional. June also learns this from your posts."
+              : "All optional. No posts yet, so a few hints help June’s first ideas sound like you."}
+          </p>
           <div className={s.fields}>
             <div>
               <label className={s.label} htmlFor={FIELD.topics}>

@@ -3,6 +3,7 @@ import { parseHandles } from "@/auth/setup";
 import { needsSetup } from "./gate";
 import {
   cadenceLine,
+  hasAnswers,
   isStartingFresh,
   OnboardingAnswers,
   parseOnboardingForm,
@@ -36,14 +37,12 @@ describe("onboarding answers", () => {
 
   it("refuses out-of-range or unknown values", () => {
     const bad = [
-      { ...GOOD, topics: "a" },
       { ...GOOD, topics: "x".repeat(201) },
       { ...GOOD, audience: "y".repeat(161) },
       { ...GOOD, goal: "fame" },
       { ...GOOD, cadence: { x: 22, instagram: 0 } },
       { ...GOOD, cadence: { x: 1, instagram: 15 } },
       { ...GOOD, cadence: { x: 1.5, instagram: 1 } },
-      { ...GOOD, tone: [] },
       { ...GOOD, tone: ["funny", "honest", "bold", "calm", "warm"] },
       { ...GOOD, tone: ["sarcastic"] },
       { ...GOOD, mainPlatform: "tiktok" },
@@ -52,9 +51,26 @@ describe("onboarding answers", () => {
     for (const b of bad) expect(OnboardingAnswers.safeParse(b).success).toBe(false);
   });
 
-  it("reads stored json safely: partial rows are not answers, but 'starting fresh' still counts", () => {
+  it("every answer is optional: empty answers parse, but don't count as answers", () => {
+    const empty = OnboardingAnswers.parse({});
+    expect(empty).toEqual({
+      topics: "",
+      audience: "",
+      cadence: {},
+      tone: [],
+      startingFresh: false,
+    });
+    expect(hasAnswers(empty)).toBe(false);
+    expect(hasAnswers(OnboardingAnswers.parse({ tone: ["warm"] }))).toBe(true);
+    expect(hasAnswers(OnboardingAnswers.parse({ cadence: { x: 0 } }))).toBe(true);
+  });
+
+  it("reads stored json safely, and 'starting fresh' alone still counts", () => {
     expect(readOnboarding(null)).toBeNull();
-    expect(readOnboarding({ startingFresh: true })).toBeNull();
+    expect(readOnboarding({ startingFresh: true })).toMatchObject({
+      startingFresh: true,
+      tone: [],
+    });
     expect(readOnboarding("nope")).toBeNull();
     expect(readOnboarding(GOOD)?.goal).toBe("community");
     expect(isStartingFresh({ startingFresh: true })).toBe(true);
@@ -85,11 +101,10 @@ describe("onboarding answers", () => {
         startingFresh: true,
       },
     });
-    const bad = parseOnboardingForm(body({ topics: "", goal: "x", cadence_x: "-1" }, []));
-    expect(bad).toEqual({
-      ok: false,
-      errors: ["topics", "goal", "cadence", "tone", "platform"],
-    });
+    const bad = parseOnboardingForm(body({ topics: "x".repeat(201), goal: "x" }, []));
+    expect(bad).toEqual({ ok: false, errors: ["topics", "goal"] });
+    const blank = parseOnboardingForm(body({ topics: "", goal: "", cadence_x: "" }, []));
+    expect(blank.ok && hasAnswers(blank.value)).toBe(false);
   });
 
   it("says the rhythm in plain words", () => {
@@ -127,10 +142,10 @@ describe("handles step", () => {
 });
 
 describe("dashboard gate", () => {
-  it("shows Finish setup until handles-or-fresh and the answers both exist (no key needed)", () => {
+  it("shows Finish setup only until there is a handle or 'just starting' (answers optional)", () => {
     const answers = OnboardingAnswers.parse(GOOD);
     expect(needsSetup({ ready: false, onboarding: null })).toBe(true);
-    expect(needsSetup({ ready: true, onboarding: null })).toBe(true);
+    expect(needsSetup({ ready: true, onboarding: null })).toBe(false);
     expect(needsSetup({ ready: false, onboarding: answers })).toBe(true);
     expect(needsSetup({ ready: true, onboarding: answers })).toBe(false);
   });
