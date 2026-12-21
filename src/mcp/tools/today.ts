@@ -4,12 +4,14 @@
  * do next. A failing platform becomes a warning; it never fails the whole call.
  */
 import { and, desc, eq, gte, isNotNull, isNull, ne } from "drizzle-orm";
+import { isConnected } from "@/connect";
 import {
   type Platform,
   type Post,
   Post as PostSchema,
   TodayInput,
   type TodayOutput,
+  type TodayProfile,
   type Trend,
   Trend as TrendSchema,
   type TrendSummary,
@@ -24,6 +26,7 @@ import {
   vsMedian,
 } from "@/learn";
 import type { MonidClient } from "@/monid";
+import { loadProfileRow, onboardingView, type ProfileRow, refreshProfileStats } from "@/profile";
 import { type CreatorRecord, fail, ok, RECONNECT, type ToolCtx, type ToolResult } from "../ctx";
 import { fitToday } from "./budget";
 import { buildNext } from "./next";
@@ -103,6 +106,54 @@ async function attempt<T>(fn: () => Promise<T> | T): Promise<T> {
   return fn();
 }
 
+const defaultMonidConnected = (creatorId: string) => isConnected(creatorId, "monid");
+
+/** The creator's profile for Claude: computed stats plus their onboarding answers. */
+export function profileBlock(row: ProfileRow | null, hasPosts: boolean): TodayProfile {
+  const stats = row?.stats ?? null;
+  const onboarding = onboardingView(row?.onboarding);
+  const note =
+    stats && (stats.x || stats.instagram)
+      ? "From their own posts; weekdays and hours are UTC. Match their cadence, length and style."
+      : onboarding
+        ? "No posts to learn from yet: write from their onboarding answers."
+        : hasPosts
+          ? undefined
+          : "No posts or onboarding answers yet: ask about their niche and goal in one line.";
+  return note ? { stats, onboarding, note } : { stats, onboarding };
+}
+
+/** Monid isn't connected and there is no legacy key: no data, so no ideas from guesses. */
+function notConnected(
+  ctx: ToolCtx,
+  s: {
+    creator: { xHandle: string | null; igHandle: string | null };
+    voice: TodayOutput["voice"];
+    rules: TodayOutput["rules"];
+    profileRow: ProfileRow | null;
+  },
+): ToolResult<TodayOutput> {
+  const link = ctx.dashboardUrl();
+  const out = fitToday({
+    creator: { x: s.creator.xHandle, instagram: s.creator.igHandle },
+    needsVoice: s.voice === null,
+    voice: s.voice,
+    rules: s.rules,
+    recent: [],
+    trends: [],
+    observation: null,
+    postedFromJune: [],
+    warnings: ["monid: not connected, so June can't see their posts or trends"],
+    spentTodayUsd: 0,
+    next: trimText(
+      `June can't read their posts yet because Monid isn't connected. Tell the creator: "Connect Monid in your June dashboard: ${link}" (one click, sign in with Monid, no key). Don't write ideas from guesses; once they've connected, call june_today again.`,
+      600,
+    ),
+    profile: profileBlock(s.profileRow, false),
+  });
+  return ok(out, JSON.stringify(out));
+}
+
 export async function juneToday(ctx: ToolCtx, input: unknown): Promise<ToolResult<TodayOutput>> {
   const parsed = TodayInput.safeParse(input ?? {});
   if (!parsed.success) {
@@ -113,24 +164,30 @@ export async function juneToday(ctx: ToolCtx, input: unknown): Promise<ToolResul
 
   const { db, creatorId } = ctx;
   // Existence is checked with a plain query, so a database error surfaces as an internal error
-  // while an unknown creator, or a key that no longer decrypts, gets the reconnect hint.
-  if (!(await creatorHandles(db, creatorId))) return fail(RECONNECT);
-  let creator: CreatorRecord | null;
+  // while an unknown creator gets the reconnect hint.
+  const handles = await creatorHandles(db, creatorId);
+  if (!handles) return fail(RECONNECT);
+  // Legacy creators have a Monid key; everyone else connects Monid in the dashboard. A key that
+  // is missing or no longer decrypts just means "no key".
+  let apiKey: string | null = null;
   try {
-    creator = await ctx.loadCreator(creatorId);
+    const loaded: CreatorRecord | null = await ctx.loadCreator(creatorId);
+    if (loaded && loaded.id !== creatorId) return fail(RECONNECT);
+    apiKey = loaded?.monidApiKey || null;
   } catch {
-    creator = null;
+    apiKey = null;
   }
-  if (!creator || creator.id !== creatorId) return fail(RECONNECT);
-  const [voice, rules, decided] = await Promise.all([
+  const creator = { id: creatorId, xHandle: handles.x, igHandle: handles.instagram };
+  const [voice, rules, decided, profileRow] = await Promise.all([
     loadVoice(db, creatorId),
     activeRules(db, creatorId),
     decidedKeys(db, creatorId),
+    loadProfileRow(db, creatorId),
   ]);
 
   const warnings: string[] = [];
   const warn = (label: string, message: string) => {
-    const text = redact(message, creator.monidApiKey);
+    const text = redact(message, apiKey ?? "");
     // Monid client warnings already start with the platform ("x: …"): don't label them twice.
     const platform = label.split(" ")[0] ?? label;
     const labelled = text.toLowerCase().startsWith(`${platform}:`) ? text : `${label}: ${text}`;
@@ -139,10 +196,23 @@ export async function juneToday(ctx: ToolCtx, input: unknown): Promise<ToolResul
   };
 
   const hasHandles = Boolean(creator.xHandle || creator.igHandle);
+  let connected = false;
+  if (hasHandles && !apiKey) {
+    try {
+      connected = await (ctx.monidConnected ?? defaultMonidConnected)(creatorId);
+    } catch {
+      connected = false;
+    }
+    if (!connected) {
+      return notConnected(ctx, { creator, voice, rules, profileRow });
+    }
+  }
   let monid: MonidClient | null = null;
   if (hasHandles) {
     try {
-      monid = ctx.monidFor({ creatorId, apiKey: creator.monidApiKey });
+      monid = apiKey
+        ? ctx.monidFor({ creatorId, apiKey })
+        : ctx.monidFor({ creatorId, apiKey: "", via: "connection" });
     } catch (e) {
       warn("monid", errorText(e));
     }
@@ -203,6 +273,20 @@ export async function juneToday(ctx: ToolCtx, input: unknown): Promise<ToolResul
     }
   }
   const trends = trendSummaries(rawTrends);
+
+  // New posts: recompute the creator's profile stats (stored for the dashboard and next visits).
+  let profileRowNow = profileRow;
+  if (posts.length > 0) {
+    try {
+      const stats = await refreshProfileStats(db, creatorId, ctx.now().getTime(), {
+        fresh: posts,
+        previous: profileRow?.stats ?? null,
+      });
+      profileRowNow = { onboarding: profileRow?.onboarding ?? null, stats, updatedAt: ctx.now() };
+    } catch (e) {
+      console.error(`[june] profile stats failed: ${e instanceof Error ? e.name : "error"}`);
+    }
+  }
 
   const observation = findObservation(posts, decided, {
     trendTopics: trends.map((t) => t.topic),
@@ -311,7 +395,9 @@ export async function juneToday(ctx: ToolCtx, input: unknown): Promise<ToolResul
       hasObservation: observation !== null,
       postedFromJune: postedFromJune.length,
       hasFocus: Boolean(parsed.data.focus?.trim()),
+      hasOnboarding: onboardingView(profileRow?.onboarding) !== null,
     }),
+    profile: profileBlock(profileRowNow, posts.length > 0),
   });
 
   // The model-facing text mirrors structuredContent: hosts differ in which of the two they show

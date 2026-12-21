@@ -287,25 +287,53 @@ export const sftPosts: EndpointSpec<UserArgs> = {
       [],
     ]);
     if (!rows) return { status: "unrecognized" };
-    return ok(
-      rows.map((r) => {
-        if (!isRecord(r)) return null;
-        const id = igId(r, "shortcode", "id");
-        return toPost({
-          platform: "instagram",
-          id,
-          url: safeUrl(r.url) ?? (id ? igPostUrl(id) : null),
-          author: (isRecord(r.author) ? str(r.author.handle) : str(r.author)) || handle,
-          text: str(r.text),
-          postedAt: toIso(r.postedAt),
-          kind: igKind(r.mediaType, r.productType),
-          likes: r.likes,
-          comments: r.comments,
-          shares: r.shares,
-          views: r.views,
-        });
-      }),
-    );
+    return ok(rows.map((r) => fromSftRow(r, handle)));
+  },
+};
+
+function fromSftRow(r: unknown, handle: string, forceKind?: Post["kind"]): Post | null {
+  if (!isRecord(r)) return null;
+  const id = igId(r, "shortcode", "id");
+  return toPost({
+    platform: "instagram",
+    id,
+    url: safeUrl(r.url) ?? (id ? igPostUrl(id) : null),
+    author: (isRecord(r.author) ? str(r.author.handle) : str(r.author)) || handle,
+    text: str(r.text ?? r.caption),
+    postedAt: toIso(r.postedAt ?? r.takenAt ?? r.timestamp),
+    kind: forceKind ?? igKind(r.mediaType, r.productType),
+    likes: r.likes,
+    comments: r.comments,
+    shares: r.shares,
+    views: r.views ?? r.plays,
+  });
+}
+
+/**
+ * sft /free/instagram/reels — free (same shared quota as /free/instagram/posts), 12 reels a call
+ * (monid.ai/free-instagram-mcp: "Caption, author, likes, comments, views and date"). Not yet seen
+ * in a real run: rows are read like /free/instagram/posts, under `reels`, `posts` or `items`.
+ * Only used for results Claude fetched with the Monid connector.
+ */
+export const sftReels: EndpointSpec<UserArgs> = {
+  provider: "sft",
+  endpoint: "/free/instagram/reels",
+  maxCost: 0,
+  price: "free",
+  body: ({ handle, limit }) => ({ handle, limit: Math.min(limit, 12) }),
+  normalize(output, { handle }) {
+    const rows = rowsAt(output, [
+      ["reels"],
+      ["posts"],
+      ["data", "reels"],
+      ["data", "posts"],
+      ["data"],
+      ["items"],
+      ["results"],
+      [],
+    ]);
+    if (!rows) return { status: "unrecognized" };
+    return ok(rows.map((r) => fromSftRow(r, handle, "reel")));
   },
 };
 

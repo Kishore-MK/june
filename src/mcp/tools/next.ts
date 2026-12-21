@@ -13,6 +13,8 @@ export interface NextState {
   hasObservation: boolean;
   postedFromJune: number;
   hasFocus: boolean;
+  /** The creator answered the dashboard onboarding questions (shown in `profile`). */
+  hasOnboarding?: boolean;
 }
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -31,14 +33,16 @@ export function buildNext(s: NextState): string {
     "write 3 drafts with different angles:",
     s.hasTrends ? "one riding a topic in `trends`," : "one on something timely in their niche,",
     "one personal or evergreen, one inviting replies.",
-    "Follow the voice and every rule. X ≤ 280 chars; IG caption with line breaks, ≤ 5 hashtags.",
+    "Follow voice, rules and `profile`. X: text ≤ 280 chars. Instagram: a Reel (igCaption ≤ 5 hashtags + `reel`).",
   ].join(" ");
 
   if (s.needsVoice) {
     parts.push(
       s.hasRecent
         ? 'First visit: write a VoiceProfile from `recent` (summary, niche, tone, do, dont, keywords for trend search, hashtags) and save it with june_remember kind "voice". Then'
-        : 'Their posts could not be read (see `warnings`). Ask the creator to describe their niche and tone in a sentence, write a VoiceProfile from that, save it with june_remember kind "voice", then',
+        : s.hasOnboarding
+          ? 'No posts to read yet: write a VoiceProfile from their onboarding answers in `profile`, save it with june_remember kind "voice", then'
+          : 'Their posts could not be read (see `warnings`). Ask for their niche and tone in one sentence, write a VoiceProfile from it, save it with june_remember kind "voice", then',
     );
     parts.push(drafts);
   } else {

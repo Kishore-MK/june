@@ -26,15 +26,52 @@ const keepTrends =
   (n: number): Step =>
   (o) => ({ ...o, trends: o.trends.slice(0, n) });
 
+type Stats = NonNullable<NonNullable<TodayOutput["profile"]>["stats"]>;
+const mapStats = (o: TodayOutput, f: (p: NonNullable<Stats["x"]>) => NonNullable<Stats["x"]>) => {
+  const stats = o.profile?.stats;
+  if (!o.profile || !stats) return o;
+  return {
+    ...o,
+    profile: {
+      ...o.profile,
+      stats: {
+        ...stats,
+        x: stats.x && f(stats.x),
+        instagram: stats.instagram && f(stats.instagram),
+      },
+    },
+  };
+};
+const trimTopPosts =
+  (max: number): Step =>
+  (o) =>
+    mapStats(o, (p) => ({
+      ...p,
+      topPosts: p.topPosts.map((t) => ({ ...t, text: trimText(t.text, max) })),
+    }));
+const dropTopPosts: Step = (o) => mapStats(o, (p) => ({ ...p, topPosts: [] }));
+const trimOnboarding: Step = (o) => {
+  const ob = o.profile?.onboarding;
+  if (!o.profile || !ob) return o;
+  const out: Record<string, string | number | string[]> = {};
+  for (const [k, v] of Object.entries(ob)) {
+    out[k] = typeof v === "string" ? trimText(v, 80) : Array.isArray(v) ? v.slice(0, 4) : v;
+  }
+  return { ...o, profile: { ...o.profile, onboarding: out } };
+};
+
 const STEPS: Step[] = [
   trimTrends(140),
   trimRecent(160),
   keepRecent(10),
   keepTrends(4),
+  trimTopPosts(60),
   trimRecent(100),
   trimTrends(80),
   keepRecent(6),
   keepTrends(2),
+  dropTopPosts,
+  trimOnboarding,
   (o) => ({ ...o, warnings: o.warnings.map((w) => trimText(w, 80)) }),
   keepRecent(3),
   keepTrends(0),

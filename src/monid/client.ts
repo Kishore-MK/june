@@ -165,7 +165,7 @@ export function createMonidClient(ctx: MonidCtx, deps: MonidDeps = {}): MonidCli
     let failure: Failure = { kind: "failed" };
     for (const [i, a] of attempts.entries()) {
       if (i > 0 && deadline - now() < MIN_ATTEMPT_MS) break;
-      const outcome = await runEndpoint(
+      const outcome = await (deps.runner ?? runEndpoint)(
         {
           provider: a.spec.provider,
           endpoint: a.spec.endpoint,

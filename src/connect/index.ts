@@ -2,10 +2,16 @@
  * June as an MCP client: the creator connects Monid and Higgsfield in the June dashboard (OAuth),
  * and June calls those servers' tools for them. Claude only ever adds June.
  *
- * This file is the shared contract. The implementation (OAuth flow, token refresh, transport)
- * lands in the connections workstream; other code imports only these names.
+ * Shared contract: other code imports only the names exported here. The OAuth flow lives in
+ * ./oauth, the transport in ./call.
  */
-import type { ConnectProvider } from "@/db/schema";
+import { and, eq } from "drizzle-orm";
+import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
+import { db as defaultDb } from "@/db/client";
+import type * as schema from "@/db/schema";
+import { type ConnectProvider, connections } from "@/db/schema";
+import { mcpToolCaller, type ToolCaller } from "./call";
+import { deleteConnection, loadConnection, refreshConnection } from "./oauth";
 
 export type { ConnectProvider };
 
@@ -35,23 +41,82 @@ export function connectPath(provider: ConnectProvider): string {
   return `/connect/${provider}`;
 }
 
-export async function listConnections(_creatorId: string): Promise<Connection[]> {
-  throw new Error("not implemented yet (connections workstream)");
+/** Test seam: the db and the MCP transport. Production uses the defaults. */
+export interface ConnectDeps {
+  db?: PostgresJsDatabase<typeof schema>;
+  caller?: ToolCaller;
+  now?: () => number;
+  fetch?: typeof fetch;
 }
 
-export async function isConnected(
-  _creatorId: string,
-  _provider: ConnectProvider,
-): Promise<boolean> {
-  throw new Error("not implemented yet (connections workstream)");
+let overrides: ConnectDeps = {};
+/** Tests only. */
+export function setConnectDeps(d: ConnectDeps): void {
+  overrides = d;
 }
+const getDb = () => overrides.db ?? defaultDb();
+
+export async function listConnections(creatorId: string): Promise<Connection[]> {
+  const rows = await getDb()
+    .select({
+      provider: connections.provider,
+      accountLabel: connections.accountLabel,
+      connectedAt: connections.createdAt,
+    })
+    .from(connections)
+    .where(eq(connections.creatorId, creatorId));
+  return rows;
+}
+
+export async function isConnected(creatorId: string, provider: ConnectProvider): Promise<boolean> {
+  const [row] = await getDb()
+    .select({ provider: connections.provider })
+    .from(connections)
+    .where(and(eq(connections.creatorId, creatorId), eq(connections.provider, provider)))
+    .limit(1);
+  return Boolean(row);
+}
+
+/** Refresh a minute before expiry. */
+const EXPIRY_SKEW_MS = 60_000;
 
 /** Calls one tool on the creator's connected MCP server, refreshing the token when needed. */
 export async function callConnectedTool(
-  _creatorId: string,
-  _provider: ConnectProvider,
-  _tool: string,
-  _args: Record<string, unknown>,
+  creatorId: string,
+  provider: ConnectProvider,
+  tool: string,
+  args: Record<string, unknown>,
 ): Promise<ConnectedToolResult> {
-  throw new Error("not implemented yet (connections workstream)");
+  const db = getDb();
+  const now = overrides.now ?? Date.now;
+  const caller = overrides.caller ?? mcpToolCaller;
+  const deps = { db, now, fetch: overrides.fetch };
+
+  const conn = await loadConnection(db, creatorId, provider);
+  if (!conn) throw new NotConnectedError(provider);
+
+  let token = conn.accessToken;
+  if (conn.expiresAt && conn.expiresAt.getTime() - EXPIRY_SKEW_MS <= now()) {
+    const fresh = await refreshConnection(creatorId, provider, conn, deps);
+    if (!fresh) {
+      await deleteConnection(db, creatorId, provider);
+      throw new NotConnectedError(provider);
+    }
+    token = fresh;
+  }
+
+  const first = await caller(provider, token, tool, args);
+  if (first !== "unauthorized") return first;
+
+  const fresh = await refreshConnection(creatorId, provider, { ...conn, accessToken: token }, deps);
+  if (!fresh) {
+    await deleteConnection(db, creatorId, provider);
+    throw new NotConnectedError(provider);
+  }
+  const second = await caller(provider, fresh, tool, args);
+  if (second === "unauthorized") {
+    await deleteConnection(db, creatorId, provider);
+    throw new NotConnectedError(provider);
+  }
+  return second;
 }

@@ -12,12 +12,16 @@
  * Tests inject db/fetch/clock through createMonidClient (./client) and checkMonidKey (./validate).
  */
 import { createMonidClient } from "./client";
+import { mcpRunner } from "./mcp-run";
 import type { MonidClient, MonidCtx } from "./types";
 import { checkMonidKey } from "./validate";
 
 export type { MonidClient, MonidCtx } from "./types";
 
 export function monidFor(ctx: MonidCtx): MonidClient {
+  if (ctx.via === "connection") {
+    return createMonidClient(ctx, { runner: mcpRunner(ctx.creatorId) });
+  }
   return createMonidClient(ctx);
 }
 
