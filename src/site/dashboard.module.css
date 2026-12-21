@@ -1114,131 +1114,13 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* ---------- signed-out screen (kept working until the accounts screens replace it) ---------- */
-
-.signIn {
-  max-width: 560px;
-  margin: 0 auto;
-  padding: 24px var(--gutter) 72px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.signCard,
-.setup {
-  padding: 32px;
-  border-radius: var(--radius-xl);
-  background: var(--surface);
-}
-
-.signTitle,
-.panelTitle {
-  font-size: 28px;
-  font-weight: 600;
-  letter-spacing: -0.04em;
-}
-
-.panelTitle {
-  font-size: 20px;
-}
-
-.signSub,
-.signNote {
-  margin-top: 10px;
-  color: var(--muted);
-  font-size: 14px;
-}
-
-.signForm {
-  margin-top: 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.signInput {
-  height: 48px;
-  padding: 0 16px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--surface-2);
-  color: var(--ink);
-  font: inherit;
-}
-
-.signError {
-  color: var(--ink);
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.pillBtn,
-.stepBtn,
-.copyBtn,
-.ghostBtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  height: 44px;
-  padding: 0 20px;
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: var(--invert);
-  color: var(--invert-ink);
-  font-size: 15px;
-  font-weight: 600;
-  text-decoration: none;
-  cursor: pointer;
-}
-
-.stepBtn,
-.copyBtn,
-.ghostBtn {
-  height: 36px;
-  padding: 0 14px;
-  border: 1px solid var(--line);
-  background: var(--surface);
-  color: var(--ink);
-  font-size: 13px;
-}
-
-.topActions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.textBtn {
-  border: 0;
-  background: none;
-  color: var(--ink-2);
-  font-size: 14px;
-  cursor: pointer;
-}
-
-.srOnly {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-  border: 0;
-}
-
 /* ---------- dark mode: cards get a hairline instead of contrast with the page ---------- */
 
 @media (prefers-color-scheme: dark) {
   .card,
   .stat,
   .emptyHero,
-  .flash,
-  .signCard,
-  .setup {
+  .flash {
     border: 1px solid var(--line);
   }
 

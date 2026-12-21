@@ -2,6 +2,7 @@
  * Helpers for the auth tests: drive the real route handlers with Request objects, then clean up
  * every row we created so the suite can rerun against the same database.
  */
+import { randomBytes } from "node:crypto";
 import { inArray } from "drizzle-orm";
 import { db, schema } from "@/db/client";
 import { GET as authorizeGET, POST as authorizePOST } from "../../app/authorize/route";
@@ -14,6 +15,21 @@ export const CLAUDE_CALLBACK = "https://claude.ai/api/mcp/auth_callback";
 
 const createdClients = new Set<string>();
 const usedKeys = new Set<string>();
+const usedUsernames = new Set<string>();
+
+/** A password that passes the NIST rules (15+ characters, not on the blocklist). */
+export const TEST_PASSWORD = "plum kettle river 42";
+
+/** A fresh lowercase username, tracked for cleanup. */
+export function newUsername(prefix = "t"): string {
+  const u = `${prefix}${randomBytes(6).toString("hex")}`;
+  usedUsernames.add(u);
+  return u;
+}
+
+export function trackUsername(username: string) {
+  usedUsernames.add(username);
+}
 
 export function trackClient(clientId: string) {
   createdClients.add(clientId);
@@ -65,26 +81,84 @@ export async function openAuthorize(params: Record<string, string | undefined>, 
   return { res, html, tx, cookie: setCookie?.split(";")[0] };
 }
 
-export async function submitForm(input: {
+/** POSTs one /authorize step with the form's tx and the browser's cookies. */
+export async function postStep(input: {
   tx: string;
   cookie?: string;
-  key?: string;
-  x?: string;
-  ig?: string;
+  step: string;
+  fields?: Record<string, string>;
   ip?: string;
 }) {
-  const body = new URLSearchParams({
-    tx: input.tx,
-    monid_key: input.key ?? "",
-    x_handle: input.x ?? "",
-    ig_handle: input.ig ?? "",
-  });
+  const body = new URLSearchParams({ tx: input.tx, step: input.step, ...(input.fields ?? {}) });
   const headers: Record<string, string> = {
     "content-type": "application/x-www-form-urlencoded",
     "x-forwarded-for": input.ip ?? "198.51.100.7",
   };
   if (input.cookie) headers.cookie = input.cookie;
   return authorizePOST(new Request(`${baseUrl()}/authorize`, { method: "POST", headers, body }));
+}
+
+/** Reads the next screen's tx and the June session cookie (if one was set) from a step response. */
+export async function readStep(res: Response) {
+  const html = await res.text();
+  const tx = html.match(/name="tx" value="([^"]+)"/)?.[1];
+  const session = res.headers
+    .getSetCookie()
+    .map((c) => c.split(";")[0] ?? "")
+    .find((c) => c.startsWith("june_dash=") && c.length > "june_dash=".length);
+  return { html, tx, session };
+}
+
+/** Creates an account on the /authorize page. Returns the session cookie and the next tx. */
+export async function signUpOnAuthorize(input: {
+  tx: string;
+  cookie?: string;
+  username?: string;
+  name?: string;
+  ip?: string;
+}) {
+  const username = input.username ?? newUsername();
+  const res = await postStep({
+    tx: input.tx,
+    cookie: input.cookie,
+    step: "signup",
+    ip: input.ip,
+    fields: { name: input.name ?? "Test Creator", username, password: TEST_PASSWORD },
+  });
+  return { res, username, ...(await readStep(res)) };
+}
+
+/**
+ * The key + handles step. Without a `session`, a fresh account is created first (sign-up on the
+ * same page), the way a new creator connects; if that step fails its response is returned.
+ */
+export async function submitForm(input: {
+  tx: string;
+  cookie?: string;
+  session?: string;
+  key?: string;
+  x?: string;
+  ig?: string;
+  ip?: string;
+}) {
+  let tx = input.tx;
+  let session = input.session;
+  if (!session) {
+    const up = await signUpOnAuthorize({ tx, cookie: input.cookie, ip: input.ip });
+    if (up.res.status !== 200 || !up.session || !up.tx) {
+      return new Response(up.html, { status: up.res.status, headers: up.res.headers });
+    }
+    tx = up.tx;
+    session = up.session;
+  }
+  const cookie = [input.cookie, session].filter(Boolean).join("; ");
+  return postStep({
+    tx,
+    cookie,
+    step: "setup",
+    ip: input.ip,
+    fields: { monid_key: input.key ?? "", x_handle: input.x ?? "", ig_handle: input.ig ?? "" },
+  });
 }
 
 export async function token(params: Record<string, string>) {
@@ -98,7 +172,7 @@ export async function token(params: Record<string, string>) {
   return { res, body: (await res.json()) as Record<string, unknown> };
 }
 
-/** Runs GET + POST /authorize and returns the code from the redirect. */
+/** Runs GET /authorize, sign-up and the key step (a new creator), and returns the code. */
 export async function signIn(opts: {
   clientId: string;
   redirectUri?: string;
@@ -151,8 +225,13 @@ export async function getTokens(opts: { clientId: string; key: string; x?: strin
 export async function cleanup() {
   const lookups = [...usedKeys].map((k) => keyLookup(k));
   if (lookups.length > 0) {
-    // Cascades to oauth_codes and oauth_tokens.
+    // Cascades to oauth_codes, oauth_tokens and sessions.
     await db().delete(schema.creators).where(inArray(schema.creators.monidKeyLookup, lookups));
+  }
+  if (usedUsernames.size > 0) {
+    await db()
+      .delete(schema.creators)
+      .where(inArray(schema.creators.username, [...usedUsernames]));
   }
   if (createdClients.size > 0) {
     await db()
@@ -160,5 +239,6 @@ export async function cleanup() {
       .where(inArray(schema.oauthClients.clientId, [...createdClients]));
   }
   usedKeys.clear();
+  usedUsernames.clear();
   createdClients.clear();
 }

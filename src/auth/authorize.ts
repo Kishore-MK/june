@@ -1,23 +1,51 @@
 /**
- * GET/POST /authorize: the OAuth 2.1 authorization endpoint and June's one-box sign-in page.
+ * GET/POST /authorize: the OAuth 2.1 authorization endpoint and the page Claude opens to connect June.
  *
  * GET validates the authorization request (client, exact redirect_uri, response_type=code, PKCE
- * S256, RFC 8707 resource) and renders the form. The form carries a signed `tx` field that binds
- * it to those validated parameters and to a SameSite=Lax cookie, so a cross-site POST or a
- * tampered parameter is refused. POST checks the Monid key, upserts the creator, issues a
- * single-use code and redirects to the client with code, state and iss (RFC 9207).
+ * S256, RFC 8707 resource) and renders the screen for this browser: sign in (or create an account)
+ * when there is no June session, the Monid key step when the account has no key yet, otherwise
+ * "Continue as …". Every form carries a signed `tx` field that binds it to those validated
+ * parameters and to a SameSite=Lax cookie, so a cross-site POST or a tampered parameter is refused.
+ * POST runs one step (`step` field) and either renders the next screen or, on Allow / after the key
+ * step, issues a single-use code and redirects to the client with code, state and iss (RFC 9207).
  */
-import { Handle } from "@/core/contracts";
+import {
+  type Account,
+  allowSignIn,
+  allowSignUp,
+  createAccount,
+  loadAccount,
+  saveMonidKey,
+  verifyLogin,
+} from "./accounts";
 import { ClientError, type OAuthClient, redirectUriMatches, resolveClient } from "./clients";
 import { AUTHORIZE_FORM_TTL_S, baseUrl, isOurResource, issuer } from "./config";
-import { upsertCreator } from "./creators";
 import { randomToken, safeEqual, sha256Hex, sign } from "./crypto";
 import { BodyTooLargeError, clientIp, parseCookies, readBodyText, repeatedParam } from "./http";
-import { type FormErrors, pageHeaders, renderForm, renderProblem } from "./page";
+import {
+  type AppView,
+  type FieldErrors,
+  pageHeaders,
+  renderContinue,
+  renderProblem,
+  renderSetup,
+  renderSignIn,
+  renderSignUp,
+} from "./page";
+import { checkPassword, parseName, parseUsername } from "./password";
 import type { RateLimiter } from "./rate-limit";
+import {
+  clearedSessionCookie,
+  createSession,
+  readSession,
+  revokeSession,
+  SESSION_COOKIE,
+  sessionCookie,
+} from "./sessions";
+import { checkKey, parseSetup, SETUP_MESSAGES, setupField, type ValidateKey } from "./setup";
 import { CHALLENGE, issueCode } from "./tokens";
 
-export type ValidateKey = (apiKey: string) => Promise<{ ok: true } | { ok: false; reason: string }>;
+export type { ValidateKey } from "./setup";
 
 export interface AuthorizeDeps {
   /** validateMonidKey from @/monid in production; a fake in tests. */
@@ -32,6 +60,7 @@ const COOKIE_VALUE = /^[A-Za-z0-9_-]{43}$/;
 const TX_PURPOSE = "authorize-form/v1";
 const MAX_STATE = 2048;
 const MAX_SCOPE = 1000;
+const LIMITED_STEPS = new Set(["signin", "signup", "setup"]);
 
 /** The validated authorization request, carried through the form inside the signed tx. */
 interface AuthzRequest {
@@ -133,22 +162,6 @@ function formView(client: OAuthClient, redirectUri: string) {
   return { clientName: client.clientName?.trim() || host, redirectHost: host, loopbackOnly };
 }
 
-function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("timeout")), ms);
-    p.then(
-      (v) => {
-        clearTimeout(timer);
-        resolve(v);
-      },
-      (e) => {
-        clearTimeout(timer);
-        reject(e);
-      },
-    );
-  });
-}
-
 async function loadClient(clientId: string): Promise<OAuthClient | Response> {
   try {
     const client = await resolveClient(clientId);
@@ -168,14 +181,10 @@ async function loadClient(clientId: string): Promise<OAuthClient | Response> {
   );
 }
 
-/** Handle field: empty means "not given"; otherwise it must pass the shared Handle schema. */
-function parseHandle(raw: string): { value: string | null; error?: string } {
-  if (!raw.trim() || raw.trim() === "@") return { value: null };
-  const parsed = Handle.safeParse(raw);
-  if (!parsed.success) {
-    return { value: null, error: "Use letters, numbers, dots or underscores (up to 30)." };
-  }
-  return { value: parsed.data };
+/** The signed-in June account for this browser (june_dash cookie, Path=/), or null. */
+async function sessionAccount(req: Request): Promise<Account | null> {
+  const creatorId = await readSession(parseCookies(req.headers.get("cookie")).get(SESSION_COOKIE));
+  return creatorId ? loadAccount(creatorId) : null;
 }
 
 // ---------- handlers ----------
@@ -263,22 +272,20 @@ export function createAuthorizeHandlers(deps: AuthorizeDeps) {
       b: sha256Hex(cookie),
       iat: Math.floor(Date.now() / 1000),
     });
-    return new Response(renderForm({ ...formView(client, redirectUri), tx }), {
+    const view: AppView = { ...formView(client, redirectUri), tx };
+    const account = await sessionAccount(req);
+    const page = !account
+      ? renderSignIn(view)
+      : account.hasKey
+        ? renderContinue(view, account)
+        : renderSetup(view, account);
+    return new Response(page, {
       status: 200,
       headers: { ...pageHeaders(originOf(redirectUri)), "Set-Cookie": cookieHeader(cookie) },
     });
   }
 
   async function handlePost(req: Request): Promise<Response> {
-    if (!deps.limiter.take(clientIp(req))) {
-      return problem(
-        429,
-        "Let's take a short break",
-        "There were too many sign-in tries from your network in a few minutes.",
-        "Wait a couple of minutes, then go back to Claude and click Connect again.",
-      );
-    }
-
     let body: URLSearchParams;
     try {
       body = new URLSearchParams(await readBodyText(req, 16 * 1024));
@@ -287,6 +294,18 @@ export function createAuthorizeHandlers(deps: AuthorizeDeps) {
         return problem(413, "That was too much text", "The form was larger than we expected.");
       }
       throw err;
+    }
+
+    // Steps that check a password, create an account or call Monid are throttled per IP first.
+    const step = body.get("step") ?? "";
+    const ip = clientIp(req);
+    if (LIMITED_STEPS.has(step) && !deps.limiter.take(ip)) {
+      return problem(
+        429,
+        "Let's take a short break",
+        "There were too many sign-in tries from your network in a few minutes.",
+        "Wait a couple of minutes, then go back to Claude and click Connect again.",
+      );
     }
 
     const tx = decodeTx(body.get("tx"), parseCookies(req.headers.get("cookie")).get(COOKIE));
@@ -307,70 +326,144 @@ export function createAuthorizeHandlers(deps: AuthorizeDeps) {
       );
     }
 
-    const view = formView(client, tx.r);
+    // Re-sign the tx on every screen so a multi-step visit never runs out of time mid-way.
+    const view: AppView = {
+      ...formView(client, tx.r),
+      tx: encodeTx({ ...tx, iat: Math.floor(Date.now() / 1000) }),
+    };
     const headers = pageHeaders(originOf(tx.r));
-    const rawKey = (body.get("monid_key") ?? "").trim();
-    const rawX = body.get("x_handle") ?? "";
-    const rawIg = body.get("ig_handle") ?? "";
-    const x = parseHandle(rawX);
-    const ig = parseHandle(rawIg);
-
-    const errors: FormErrors = {};
-    if (x.error) errors.x = x.error;
-    if (ig.error) errors.ig = ig.error;
-    if (!x.error && !ig.error && !x.value && !ig.value) {
-      errors.handles = "Add your X or Instagram handle (at least one).";
-    }
-    if (!rawKey) errors.key = "Paste your Monid key.";
-    else if (rawKey.length < 8 || rawKey.length > 512 || /\s/.test(rawKey)) {
-      errors.key = "That doesn't look like a Monid key. Copy it again from app.monid.ai.";
-    }
-
-    const again = (status: number, errs: FormErrors) =>
-      new Response(
-        renderForm({
-          ...view,
-          tx: body.get("tx") ?? "",
-          values: { x: rawX.slice(0, 31), ig: rawIg.slice(0, 31) },
-          errors: errs,
-          keyCleared: rawKey.length > 0,
-        }),
-        { status, headers },
+    const show = (page: string, status = 200, cookies: string[] = []) => {
+      const h = new Headers(headers);
+      for (const c of cookies) h.append("Set-Cookie", c);
+      return new Response(page, { status, headers: h });
+    };
+    const slow = (render: (e: FieldErrors) => string) =>
+      show(render({ form: "Too many tries. Wait a few minutes, then try again." }), 429);
+    const issue = async (creatorId: string) => {
+      const code = await issueCode({
+        clientId: client.clientId,
+        creatorId,
+        redirectUri: tx.r,
+        codeChallenge: tx.cc,
+        scope: tx.sc,
+        resource: tx.rs,
+      });
+      // 303 so the browser follows with GET (RFC 9110 §15.4.4).
+      return redirectTo(tx.r, { code, state: tx.s }, 303);
+    };
+    /** The screen after signing in or up: the key step if needed, else Continue. */
+    const next = (account: Account, cookies: string[] = []) =>
+      show(
+        account.hasKey ? renderContinue(view, account) : renderSetup(view, account),
+        200,
+        cookies,
       );
 
-    if (Object.keys(errors).length > 0) return again(400, errors);
+    const sessionTok = parseCookies(req.headers.get("cookie")).get(SESSION_COOKIE);
+    const account = await sessionAccount(req);
 
-    let check: Awaited<ReturnType<ValidateKey>>;
-    try {
-      check = await withTimeout(deps.validateKey(rawKey), timeoutMs);
-    } catch {
-      // Never include the key or the upstream error text: it could echo the key.
-      return again(503, {
-        form: "We couldn't reach Monid just now. Nothing is wrong with your details; please try again in a moment.",
-      });
-    }
-    if (!check.ok) {
-      const reason = check.reason.split(rawKey).join("…").trim().slice(0, 200);
-      return again(400, {
-        key: reason || "Monid didn't accept this key. Check it at app.monid.ai and paste it again.",
-      });
+    if (step === "view_signup") return show(renderSignUp(view));
+    if (step === "view_signin") return show(renderSignIn(view));
+    if (step === "switch") {
+      await revokeSession(sessionTok);
+      return show(renderSignIn(view), 200, [clearedSessionCookie()]);
     }
 
-    const creator = await upsertCreator({
-      monidApiKey: rawKey,
-      xHandle: x.value,
-      igHandle: ig.value,
-    });
-    const code = await issueCode({
-      clientId: client.clientId,
-      creatorId: creator.id,
-      redirectUri: tx.r,
-      codeChallenge: tx.cc,
-      scope: tx.sc,
-      resource: tx.rs,
-    });
-    // 303 so the browser follows with GET (RFC 9110 §15.4.4).
-    return redirectTo(tx.r, { code, state: tx.s }, 303);
+    if (step === "signin") {
+      const rawUser = body.get("username") ?? "";
+      const username = parseUsername(rawUser);
+      const password = body.get("password") ?? "";
+      const values = { username: rawUser.slice(0, 24) };
+      if (!allowSignIn(ip, username.ok ? username.value : "?")) {
+        return slow((e) => renderSignIn(view, values, e));
+      }
+      const creatorId =
+        username.ok && password && password.length <= 1024
+          ? await verifyLogin(username.value, password)
+          : null;
+      const signedIn = creatorId ? await loadAccount(creatorId) : null;
+      if (!creatorId || !signedIn) {
+        return show(renderSignIn(view, values, { form: "Wrong username or password." }), 400);
+      }
+      return next(signedIn, [sessionCookie(await createSession(creatorId))]);
+    }
+
+    if (step === "signup") {
+      const values = {
+        name: (body.get("name") ?? "").slice(0, 60),
+        username: (body.get("username") ?? "").slice(0, 24),
+      };
+      const name = parseName(body.get("name") ?? "");
+      const username = parseUsername(body.get("username") ?? "");
+      const password = checkPassword(body.get("password") ?? "", {
+        username: username.ok ? username.value : undefined,
+        name: name.ok ? name.value : undefined,
+      });
+      const errors: FieldErrors = {};
+      if (!name.ok) errors.name = name.error;
+      if (!username.ok) errors.username = username.error;
+      if (!password.ok) errors.password = password.error;
+      if (Object.keys(errors).length > 0 || !name.ok || !username.ok || !password.ok) {
+        return show(renderSignUp(view, values, errors), 400);
+      }
+      if (!allowSignUp(ip)) {
+        return slow((e) => renderSignUp(view, values, e));
+      }
+      const made = await createAccount({
+        name: name.value,
+        username: username.value,
+        password: password.value,
+      });
+      if (!made.ok) {
+        return show(
+          renderSignUp(view, values, { username: "That username is taken. Try another." }),
+          400,
+        );
+      }
+      const fresh = await loadAccount(made.id);
+      if (!fresh) throw new Error("Account vanished right after sign-up");
+      return next(fresh, [sessionCookie(await createSession(made.id))]);
+    }
+
+    // Every step below needs a signed-in account.
+    if (!account) {
+      return show(renderSignIn(view, {}, { form: "Sign in to continue." }), 401);
+    }
+
+    if (step === "setup") {
+      const values = {
+        x: (body.get("x_handle") ?? "").slice(0, 31),
+        ig: (body.get("ig_handle") ?? "").slice(0, 31),
+      };
+      const keyGiven = (body.get("monid_key") ?? "").trim().length > 0;
+      const again = (status: number, errors: FieldErrors) =>
+        show(renderSetup(view, account, values, errors, keyGiven), status);
+      const toErrors = (codes: (keyof typeof SETUP_MESSAGES)[]): FieldErrors => {
+        const errors: FieldErrors = {};
+        for (const c of codes) errors[setupField(c)] ??= SETUP_MESSAGES[c];
+        return errors;
+      };
+      const parsed = parseSetup(body, true);
+      if (!parsed.ok) return again(400, toErrors(parsed.errors));
+      const check = await checkKey(deps.validateKey, parsed.value.key, timeoutMs);
+      if (check !== "ok") return again(check === "monid" ? 503 : 400, toErrors([check]));
+      const saved = await saveMonidKey({
+        creatorId: account.id,
+        monidApiKey: parsed.value.key,
+        xHandle: parsed.value.xHandle,
+        igHandle: parsed.value.igHandle,
+      });
+      if (!saved.ok) {
+        if (saved.error === "gone") return show(renderSignIn(view), 401, [clearedSessionCookie()]);
+        return again(409, toErrors(["key_taken"]));
+      }
+      return issue(saved.creatorId);
+    }
+
+    if (step === "allow" && account.hasKey) return issue(account.id);
+
+    // Unknown step, or Allow before the key is saved: show the right screen again.
+    return next(account);
   }
 
   return { GET: handleGet, POST: handlePost };

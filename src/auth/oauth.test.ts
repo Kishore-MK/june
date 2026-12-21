@@ -4,21 +4,28 @@ import { db, schema } from "@/db/client";
 import { GET as asMetadataGET } from "../../app/.well-known/oauth-authorization-server/route";
 import { GET as prmMcpGET } from "../../app/.well-known/oauth-protected-resource/mcp/route";
 import { GET as prmGET } from "../../app/.well-known/oauth-protected-resource/route";
+import { signInLimits } from "./accounts";
 import { baseUrl } from "./config";
 import { keyLookup, sha256Hex } from "./crypto";
 import { creatorIdFrom, loadCreator, withJuneAuth } from "./index";
 import { authorizeLimiter } from "./rate-limit";
+import { readSession } from "./sessions";
 import {
   CLAUDE_CALLBACK,
   cleanup,
   fakeKey,
   getTokens,
+  newUsername,
   openAuthorize,
   pkce,
+  postStep,
+  readStep,
   register,
   registerClientId,
   signIn,
+  signUpOnAuthorize,
   submitForm,
+  TEST_PASSWORD,
   token,
 } from "./test-helpers";
 
@@ -53,6 +60,7 @@ const bearer = (t: string) => ({ authorization: `Bearer ${t}` });
 
 beforeEach(() => {
   authorizeLimiter.reset();
+  signInLimits.reset();
   validate.mockClear();
 });
 
@@ -119,7 +127,7 @@ describe("dynamic client registration", () => {
 });
 
 describe("GET /authorize", () => {
-  it("renders the one-box page with CSRF binding and strict headers", async () => {
+  it("renders the sign-in screen with CSRF binding and strict headers", async () => {
     const clientId = await registerClientId();
     const { challenge } = pkce();
     const page = await openAuthorize({
@@ -131,13 +139,12 @@ describe("GET /authorize", () => {
       state: "abc",
     });
     expect(page.res.status).toBe(200);
-    expect(page.html).toContain("<h1>Connect June to Claude</h1>");
-    expect(page.html).toContain("Paste your Monid key");
-    expect(page.html).toContain('href="https://app.monid.ai"');
-    expect(page.html).toContain("No key yet? Get one free");
-    expect(page.html).toContain("X handle");
-    expect(page.html).toContain("Instagram handle");
-    expect(page.html).toContain(">Connect June</button>");
+    expect(page.html).toContain("<h1>Sign in to June</h1>");
+    expect(page.html).toContain("Sign in to connect June to Claude.");
+    expect(page.html).toContain('name="username"');
+    expect(page.html).toContain('type="password"');
+    expect(page.html).toContain('value="view_signup">Create an account</button>');
+    expect(page.html).not.toContain("monid_key"); // the key is a setting, not the login
     expect(page.html).toContain("claude.ai");
     expect(page.html).not.toContain("<script");
     expect(page.tx).toBeTruthy();
@@ -236,7 +243,7 @@ describe("POST /authorize", () => {
     expect(row?.xHandle).toBe("some_one");
     expect(row?.igHandle).toBeNull();
     expect(row?.monidKeyHint).toBe(key.slice(-4));
-    expect(row?.monidKeyEnc.startsWith("v1:")).toBe(true);
+    expect(row?.monidKeyEnc?.startsWith("v1:")).toBe(true);
     expect(row?.monidKeyEnc).not.toContain(key);
     const [code] = await db()
       .select()
@@ -265,8 +272,7 @@ describe("POST /authorize", () => {
     const res = await submitForm({ tx: p.tx, cookie: p.cookie, key, ig: "cafe.daily" });
     expect(res.status).toBe(400);
     const html = await res.text();
-    expect(html).toContain("Unknown key");
-    expect(html).not.toContain("Monid didn&#39;t accept this key");
+    expect(html).toContain("Monid didn&#39;t accept this key");
     expect(html).not.toContain(key);
     const rows = await db()
       .select()
@@ -306,31 +312,232 @@ describe("POST /authorize", () => {
   it("rate-limits sign-in attempts per IP", async () => {
     const statuses: number[] = [];
     for (let i = 0; i < 11; i++) {
-      const res = await submitForm({ tx: "x", ip: "203.0.113.9" });
+      const res = await postStep({ tx: "x", step: "signin", ip: "203.0.113.9" });
       statuses.push(res.status);
     }
     expect(statuses.slice(0, 10).every((s) => s === 400)).toBe(true);
     expect(statuses[10]).toBe(429);
-    const other = await submitForm({ tx: "x", ip: "203.0.113.10" });
+    const other = await postStep({ tx: "x", step: "signin", ip: "203.0.113.10" });
     expect(other.status).toBe(400);
+    // Switching screens is not a credential check and is never throttled.
+    const view = await postStep({ tx: "x", step: "view_signup", ip: "203.0.113.9" });
+    expect(view.status).toBe(400);
   });
 
-  it("reuses the creator (and keeps handles) when the same key comes back", async () => {
-    const clientId = await registerClientId();
+  it("refuses a Monid key that is already on another June account", async () => {
     const key = fakeKey();
-    await signIn({ clientId, key, x: "first_x" });
-    await signIn({ clientId, key, ig: "first_ig" });
+    const first = await page();
+    expect(
+      (await submitForm({ tx: first.tx, cookie: first.cookie, key, x: "first_x" })).status,
+    ).toBe(303);
+    const second = await page();
+    const res = await submitForm({ tx: second.tx, cookie: second.cookie, key, ig: "other" });
+    expect(res.status).toBe(409);
+    const html = await res.text();
+    expect(html).toContain("This Monid key is already on another June account.");
+    expect(html).not.toContain(key);
     const rows = await db()
       .select()
       .from(schema.creators)
       .where(eq(schema.creators.monidKeyLookup, keyLookup(key)));
     expect(rows).toHaveLength(1);
     expect(rows[0]?.xHandle).toBe("first_x");
-    expect(rows[0]?.igHandle).toBe("first_ig");
+  });
+});
 
-    const a = await getTokens({ clientId, key, x: "first_x" });
-    const res = await echo()(mcpRequest(bearer(a.access_token)));
-    expect(((await res.json()) as { creatorId: string }).creatorId).toBe(rows[0]?.id);
+describe("/authorize with June accounts", () => {
+  async function page(cookie?: string) {
+    const clientId = await registerClientId();
+    const { challenge, verifier } = pkce();
+    const p = await openAuthorize(
+      {
+        response_type: "code",
+        client_id: clientId,
+        redirect_uri: CLAUDE_CALLBACK,
+        code_challenge: challenge,
+        code_challenge_method: "S256",
+        state: "st",
+      },
+      cookie,
+    );
+    return { ...p, tx: p.tx ?? "", authz: p.cookie ?? "", clientId, verifier };
+  }
+
+  const codeOwner = async (res: Response) => {
+    const code = new URL(res.headers.get("location") ?? "").searchParams.get("code") ?? "";
+    const [row] = await db()
+      .select()
+      .from(schema.oauthCodes)
+      .where(eq(schema.oauthCodes.codeHash, sha256Hex(code)));
+    return row?.creatorId;
+  };
+
+  it("new creator: create account, add the key, get a code", async () => {
+    const p = await page();
+    const toSignUp = await postStep({ tx: p.tx, cookie: p.authz, step: "view_signup" });
+    const signUpScreen = await readStep(toSignUp);
+    expect(signUpScreen.html).toContain("<h1>Create your June account</h1>");
+    expect(signUpScreen.html).toContain("At least 15 characters");
+
+    const up = await signUpOnAuthorize({ tx: signUpScreen.tx ?? "", cookie: p.authz, name: "Mia" });
+    expect(up.res.status).toBe(200);
+    expect(up.session).toBeTruthy();
+    const setCookie = up.res.headers.getSetCookie().find((c) => c.startsWith("june_dash=")) ?? "";
+    expect(setCookie).toContain("HttpOnly");
+    expect(setCookie).toContain("SameSite=Lax");
+    expect(setCookie).toContain("Path=/");
+    expect(setCookie).not.toContain(TEST_PASSWORD);
+    // No key yet: the key + handles step, and Allow does not skip it.
+    expect(up.html).toContain("<h1>One last step</h1>");
+    expect(up.html).toContain("Hi Mia.");
+    const cookie = `${p.authz}; ${up.session}`;
+    const early = await postStep({ tx: up.tx ?? "", cookie, step: "allow" });
+    expect(early.status).toBe(200);
+    expect(early.headers.get("location")).toBeNull();
+
+    const key = fakeKey();
+    const done = await submitForm({
+      tx: up.tx ?? "",
+      cookie: p.authz,
+      session: up.session,
+      key,
+      x: "mia",
+    });
+    expect(done.status).toBe(303);
+    const owner = await codeOwner(done);
+    expect(owner).toBe(await readSession(up.session?.split("=")[1]));
+  });
+
+  it("signed-in creator: Continue as name, Allow issues a code for that account", async () => {
+    const first = await page();
+    const username = newUsername();
+    const up = await signUpOnAuthorize({
+      tx: first.tx,
+      cookie: first.authz,
+      username,
+      name: "Ravi",
+    });
+    await submitForm({
+      tx: up.tx ?? "",
+      cookie: first.authz,
+      session: up.session,
+      key: fakeKey(),
+      x: "ravi",
+    });
+
+    const again = await page(up.session);
+    expect(again.html).toContain("Continue as Ravi");
+    expect(again.html).toContain(`@${username}`);
+    expect(again.html).toContain("Sign in as someone else");
+    const res = await postStep({
+      tx: again.tx,
+      cookie: `${again.authz}; ${up.session}`,
+      step: "allow",
+    });
+    expect(res.status).toBe(303);
+    expect(await codeOwner(res)).toBe(await readSession(up.session?.split("=")[1]));
+    const t = await token({
+      grant_type: "authorization_code",
+      code: new URL(res.headers.get("location") ?? "").searchParams.get("code") ?? "",
+      client_id: again.clientId,
+      redirect_uri: CLAUDE_CALLBACK,
+      code_verifier: again.verifier,
+      resource: `${baseUrl()}/mcp`,
+    });
+    expect(t.res.status).toBe(200);
+  });
+
+  it("signs in on the page: wrong password is generic, the right one continues", async () => {
+    const first = await page();
+    const username = newUsername();
+    const up = await signUpOnAuthorize({ tx: first.tx, cookie: first.authz, username });
+    await submitForm({
+      tx: up.tx ?? "",
+      cookie: first.authz,
+      session: up.session,
+      key: fakeKey(),
+      ig: "cafe",
+    });
+
+    const p = await page();
+    const wrong = await postStep({
+      tx: p.tx,
+      cookie: p.authz,
+      step: "signin",
+      fields: { username, password: "not the right password" },
+    });
+    expect(wrong.status).toBe(400);
+    const wrongHtml = await wrong.text();
+    expect(wrongHtml).toContain("Wrong username or password.");
+    expect(wrongHtml).not.toContain("not the right password");
+    const nobody = await postStep({
+      tx: p.tx,
+      cookie: p.authz,
+      step: "signin",
+      fields: { username: newUsername(), password: TEST_PASSWORD },
+    });
+    expect(await nobody.text()).toContain("Wrong username or password.");
+
+    const ok = await postStep({
+      tx: p.tx,
+      cookie: p.authz,
+      step: "signin",
+      fields: { username: username.toUpperCase(), password: TEST_PASSWORD },
+    });
+    expect(ok.status).toBe(200);
+    const screen = await readStep(ok);
+    expect(screen.session).toBeTruthy();
+    expect(screen.html).toContain("Continue as Test Creator");
+    const allow = await postStep({
+      tx: screen.tx ?? "",
+      cookie: `${p.authz}; ${screen.session}`,
+      step: "allow",
+    });
+    expect(allow.status).toBe(303);
+  });
+
+  it("rate-limits password guesses for one username", async () => {
+    const p = await page();
+    const username = newUsername();
+    const statuses: number[] = [];
+    for (let i = 0; i < 6; i++) {
+      const res = await postStep({
+        tx: p.tx,
+        cookie: p.authz,
+        step: "signin",
+        ip: `192.0.2.${i + 1}`,
+        fields: { username, password: `guess number ${i} for you` },
+      });
+      statuses.push(res.status);
+    }
+    expect(statuses.slice(0, 5).every((s) => s === 400)).toBe(true);
+    expect(statuses[5]).toBe(429);
+  });
+
+  it("Not you? signs this browser out and shows the sign-in form", async () => {
+    const first = await page();
+    const up = await signUpOnAuthorize({ tx: first.tx, cookie: first.authz });
+    const token = up.session?.split("=")[1];
+    expect(await readSession(token)).toBeTruthy();
+    const res = await postStep({
+      tx: up.tx ?? "",
+      cookie: `${first.authz}; ${up.session}`,
+      step: "switch",
+    });
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain("<h1>Sign in to June</h1>");
+    expect(res.headers.getSetCookie().some((c) => c.startsWith("june_dash=;"))).toBe(true);
+    expect(await readSession(token)).toBeNull();
+  });
+
+  it("refuses a taken username on the sign-up step", async () => {
+    const p = await page();
+    const username = newUsername();
+    await signUpOnAuthorize({ tx: p.tx, cookie: p.authz, username });
+    const again = await signUpOnAuthorize({ tx: p.tx, cookie: p.authz, username });
+    expect(again.res.status).toBe(400);
+    expect(again.html).toContain("That username is taken.");
+    expect(again.session).toBeUndefined();
   });
 });
 

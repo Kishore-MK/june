@@ -2,10 +2,13 @@
  * End-to-end smoke test against a running June server, over real HTTP with the MCP client.
  *
  * Local (dev auth):  SMOKE_URL=http://localhost:3000 tsx scripts/smoke.ts
- *   Creates a throwaway creator with a fake Monid key and uses the x-june-dev-creator header
+ *   Creates a throwaway key-only creator (no June login; a dev shortcut, real creators sign up
+ *   with a username and password) with a fake Monid key and uses the x-june-dev-creator header
  *   (the server must run with JUNE_DEV_AUTH=1). Monid calls fail with the fake key, which
  *   exercises the warnings path.
  * Deployed (OAuth):  SMOKE_URL=https://june.kishrex.com SMOKE_TOKEN=<access token> tsx scripts/smoke.ts
+ *   Get the token by connecting June in Claude: /authorize asks for your June username and
+ *   password (or a new account), then your Monid key once.
  *
  * Prints tool names and annotations, the card resource, and each tool result's shape.
  * Never prints tokens or keys.
