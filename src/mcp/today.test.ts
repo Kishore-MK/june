@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
-import { afterAll, describe, expect, it } from "vitest";
-import { type Post, TodayOutput, type VoiceProfile } from "@/core/contracts";
-import { drafts, rules, voiceProfiles } from "@/db/schema";
+import { afterAll, describe, expect, it, vi } from "vitest";
+import { type Post, ProfileStats, TodayOutput, type VoiceProfile } from "@/core/contracts";
+import { creators, drafts, rules, voiceProfiles } from "@/db/schema";
 import { dayAt, makePost, questionWinsFixture } from "@/learn/__fixtures__/posts";
 import {
   cleanupCreators,
@@ -43,7 +43,7 @@ function errorText<T>(r: ToolResult<T>): string {
 
 describe("next (harness prompt)", () => {
   it("stays under 600 characters in every combination", () => {
-    for (let mask = 0; mask < 128; mask++) {
+    for (let mask = 0; mask < 256; mask++) {
       const b = (i: number) => Boolean(mask & (1 << i));
       const text = buildNext({
         hasHandles: b(0),
@@ -53,6 +53,7 @@ describe("next (harness prompt)", () => {
         hasObservation: b(4),
         postedFromJune: b(5) ? 3 : 0,
         hasFocus: b(6),
+        hasOnboarding: b(7),
       });
       expect(text.length).toBeLessThanOrEqual(NEXT_MAX);
       expect(text.endsWith("…")).toBe(false);
@@ -247,20 +248,90 @@ describe.skipIf(!hasDb)("june_today", () => {
 
   it("tells the model to reconnect when the creator is unknown", async () => {
     const creator = await makeCreator(db);
-    const ctx = makeCtx(db, creator, { loadCreator: async () => null });
-    expect(errorText(await juneToday(ctx, {}))).toBe(RECONNECT);
-  });
-
-  it("tells the model to reconnect when the creator's key cannot be loaded", async () => {
-    const creator = await makeCreator(db);
-    const ctx = makeCtx(db, creator, {
-      loadCreator: async () => {
-        throw new Error("June doesn't know this account any more. Reconnect June in Claude.");
-      },
-    });
-    expect(errorText(await juneToday(ctx, {}))).toBe(RECONNECT);
     const ghost = makeCtx(db, { ...creator, id: "00000000-0000-4000-8000-000000000000" });
     expect(errorText(await juneToday(ghost, {}))).toBe(RECONNECT);
+    const other = makeCtx(db, creator, {
+      loadCreator: async () => ({ ...creator, id: "00000000-0000-4000-8000-000000000001" }),
+    });
+    expect(errorText(await juneToday(other, {}))).toBe(RECONNECT);
+  });
+
+  it("without a key or a Monid connection, asks the creator to connect Monid (no ideas)", async () => {
+    const creator = await makeCreator(db);
+    const fake = fakeMonid({ x: [makePost({ id: "never" })] });
+    const ctx = makeCtx(db, creator, {
+      loadCreator: async () => {
+        throw new Error("Add your Monid key first");
+      },
+      monidConnected: async () => false,
+      monidFor: fake.monidFor,
+    });
+    const out = success(await juneToday(ctx, {}));
+    expect(TodayOutput.parse(out)).toBeTruthy();
+    expect(out.next).toContain("Connect Monid in your June dashboard: https://june.test/dashboard");
+    expect(out.next).toContain("Don't write ideas");
+    expect(out.recent).toEqual([]);
+    expect(fake.monidFor).not.toHaveBeenCalled();
+  });
+
+  it("uses the creator's Monid connection when there is no key", async () => {
+    const creator = await makeCreator(db);
+    const fake = fakeMonid({ x: [makePost({ id: "via-mcp" })] });
+    const ctx = makeCtx(db, creator, {
+      loadCreator: async () => ({ ...creator, monidApiKey: "" }),
+      monidConnected: async () => true,
+      monidFor: fake.monidFor,
+    });
+    const out = success(await juneToday(ctx, {}));
+    expect(fake.monidFor).toHaveBeenCalledWith({
+      creatorId: creator.id,
+      apiKey: "",
+      via: "connection",
+    });
+    expect(out.recent.map((p) => p.id)).toContain("via-mcp");
+    expect(out.profile?.stats?.x?.sample).toBeGreaterThan(0);
+  });
+
+  it("keeps the legacy key path: a creator with a key fetches with it, never via the connection", async () => {
+    const creator = await makeCreator(db);
+    const fake = fakeMonid({ x: [makePost({ id: "via-key" })] });
+    const connected = vi.fn(async () => true);
+    const ctx = makeCtx(db, creator, { monidFor: fake.monidFor, monidConnected: connected });
+    const out = success(await juneToday(ctx, {}));
+    expect(fake.monidFor).toHaveBeenCalledWith({ creatorId: creator.id, apiKey: FAKE_KEY });
+    expect(connected).not.toHaveBeenCalled();
+    expect(out.recent.map((p) => p.id)).toContain("via-key");
+  });
+
+  it("saves profile stats and passes onboarding answers through, capped", async () => {
+    const creator = await makeCreator(db);
+    await db
+      .update(creators)
+      .set({
+        onboarding: {
+          niche: "home cafe recipes",
+          goals: ["grow on reels", "x".repeat(500)],
+          cadence: 4,
+          nested: { ignored: true },
+          "bad key!": "dropped",
+        },
+      })
+      .where(eq(creators.id, creator.id));
+    const posts = questionWinsFixture();
+    const ctx = makeCtx(db, creator, { monidFor: fakeMonid({ x: posts }).monidFor });
+    const out = success(await juneToday(ctx, {}));
+    expect(out.profile?.onboarding).toEqual({
+      niche: "home cafe recipes",
+      goals: ["grow on reels", `${"x".repeat(59)}…`],
+      cadence: 4,
+    });
+    const [row] = await db
+      .select({ stats: creators.profileStats, at: creators.profileUpdatedAt })
+      .from(creators)
+      .where(eq(creators.id, creator.id));
+    expect(ProfileStats.parse(row?.stats).x?.sample).toBeGreaterThan(0);
+    expect(row?.at).toBeInstanceOf(Date);
+    expect(jsonSize(out)).toBeLessThan(8000);
   });
 
   it("rejects an oversized focus with a fix", async () => {

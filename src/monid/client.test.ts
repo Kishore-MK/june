@@ -251,7 +251,9 @@ describe.skipIf(!url)("monidFor with Postgres", () => {
       { db, fetch, now: clock.now, sleep: clock.sleep },
     );
     const res = await client.userPosts("instagram", handle());
-    expect(res.warning).toBe("Your Monid key stopped working; reconnect June");
+    expect(res.warning).toBe(
+      "Monid stopped accepting June's sign-in; reconnect Monid in the June dashboard",
+    );
     expect(calls).toHaveLength(1);
   });
 

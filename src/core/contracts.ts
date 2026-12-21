@@ -147,10 +147,88 @@ export const TrendSummary = z.object({
 });
 export type TrendSummary = z.infer<typeof TrendSummary>;
 
+/**
+ * Numbers June computes from the creator's own posts on one platform (no model calls).
+ * Weekdays and hours are UTC.
+ */
+export const PlatformProfileStats = z.object({
+  /** Original posts the numbers are based on (reposts and replies left out). */
+  sample: z.number().int().nonnegative(),
+  /** Original posts per week over the last 30 days. */
+  postsPerWeek: z.number().nonnegative(),
+  /**
+   * Weekdays they usually post on, most posts first (UTC). Named for the dashboard reader
+   * (src/site/dashboard/profile.ts); it measures activity, not engagement.
+   */
+  bestWeekdays: z.array(z.enum(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"])).max(7),
+  /** Hours (0–23, UTC) they usually post at, most posts first. */
+  bestHoursUtc: z.array(z.number().int().min(0).max(23)).max(3),
+  /** Median length in characters, links left out. */
+  medianLength: z.number().int().nonnegative(),
+  /** Share of posts (0–1) with a question, hashtags, emoji or a link. */
+  share: z.object({
+    question: z.number().min(0).max(1),
+    hashtags: z.number().min(0).max(1),
+    emoji: z.number().min(0).max(1),
+    links: z.number().min(0).max(1),
+  }),
+  median: z.object({
+    likes: z.number().nonnegative(),
+    /** Replies on X, comments on Instagram. */
+    comments: z.number().nonnegative(),
+    /** Null when the provider reports no views. */
+    views: z.number().nonnegative().nullable(),
+  }),
+  topPosts: z
+    .array(
+      z.object({
+        id: z.string(),
+        text: z.string().max(100),
+        url: z.string().nullable(),
+        likes: z.number().nonnegative(),
+        /** likes + 2·comments + 3·shares. */
+        engagement: z.number().nonnegative(),
+        views: z.number().nonnegative().nullable(),
+      }),
+    )
+    .max(3),
+  /** Instagram only: share of Reels/videos among their posts (0–1). Null on X. */
+  reelShare: z.number().min(0).max(1).nullable(),
+});
+export type PlatformProfileStats = z.infer<typeof PlatformProfileStats>;
+
+export const ProfileStats = z.object({
+  version: z.literal(1),
+  computedAt: z.string().datetime({ offset: true }),
+  timezone: z.literal("UTC"),
+  x: PlatformProfileStats.nullable(),
+  instagram: PlatformProfileStats.nullable(),
+  /** From Monid's Instagram profile endpoint, when June has seen it. */
+  instagramAccount: z
+    .object({
+      followers: z.number().int().nonnegative().nullable(),
+      following: z.number().int().nonnegative().nullable(),
+      posts: z.number().int().nonnegative().nullable(),
+    })
+    .nullable(),
+});
+export type ProfileStats = z.infer<typeof ProfileStats>;
+
 export const TodayInput = z.object({
   /** Optional focus from the creator, e.g. "launch day" or "something funny". */
   focus: z.string().max(200).optional(),
 });
+
+/** What june_today tells Claude about the creator, so drafts match their cadence and niche. */
+export const TodayProfile = z.object({
+  stats: ProfileStats.nullable(),
+  /** The creator's own onboarding answers (simple fields only, capped). Creator-written data. */
+  onboarding: z
+    .record(z.string(), z.union([z.string(), z.number(), z.array(z.string())]))
+    .nullable(),
+  note: z.string().max(200).optional(),
+});
+export type TodayProfile = z.infer<typeof TodayProfile>;
 
 export const TodayOutput = z.object({
   creator: z.object({ x: z.string().nullable(), instagram: z.string().nullable() }),
@@ -172,6 +250,8 @@ export const TodayOutput = z.object({
   spentTodayUsd: z.number().nonnegative(),
   /** Short instruction for the model about what to do next. */
   next: z.string().max(600),
+  /** The creator's posting profile (computed stats + onboarding answers). */
+  profile: TodayProfile.optional(),
 });
 export type TodayOutput = z.infer<typeof TodayOutput>;
 

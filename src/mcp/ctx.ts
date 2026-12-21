@@ -26,6 +26,8 @@ export interface ToolDeps {
   /** auth's loadCreator: throws (with a reconnect hint, never the key) for an unknown creator. */
   loadCreator(creatorId: string): Promise<CreatorRecord | null>;
   monidFor(ctx: MonidCtx): MonidClient;
+  /** Whether the creator connected Monid in the dashboard (src/connect). Defaults to isConnected. */
+  monidConnected?(creatorId: string): Promise<boolean>;
   card: CardFns;
   now(): Date;
   /** This deployment's web dashboard URL, linked from the card (`<base>/dashboard`). */

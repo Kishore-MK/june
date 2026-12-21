@@ -1,11 +1,16 @@
 import type { Platform, Post, Trend } from "@/core/contracts";
 import type { Db } from "@/db/client";
-import type { FetchLike } from "./run";
+import type { FetchLike, RunOptions, RunOutcome, RunRequest } from "./run";
 
 export interface MonidCtx {
   creatorId: string;
-  /** Decrypted Monid API key. Never log it, never return it in a tool result. */
+  /**
+   * Decrypted Monid API key (legacy creators). Never log it, never return it in a tool result.
+   * Empty when `via` is "connection".
+   */
   apiKey: string;
+  /** "connection": run through the creator's Monid connection (June's MCP client). Default "key". */
+  via?: "key" | "connection";
 }
 
 export interface MonidClient {
@@ -36,6 +41,8 @@ export interface MonidDeps {
   baseUrl?: string;
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
+  /** Runs one endpoint. Defaults to Monid's REST API with the creator's key (run.ts). */
+  runner?: (req: RunRequest, opts: RunOptions) => Promise<RunOutcome>;
   /** Time budget for one userPosts/trends call, fallbacks and polling included. Default 60 000 ms. */
   deadlineMs?: number;
 }

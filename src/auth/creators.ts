@@ -5,15 +5,17 @@
  */
 import { eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db/client";
-import { baseUrl } from "./config";
 import { decryptSecret, encryptSecret, keyLookup } from "./crypto";
 
 export interface LoadedCreator {
   id: string;
   xHandle: string | null;
   igHandle: string | null;
-  /** Decrypted Monid API key. Never log it, never put it in a tool result, _meta or error. */
-  monidApiKey: string;
+  /**
+   * Decrypted legacy Monid API key, or null (new accounts connect Monid in the dashboard instead).
+   * Never log it, never put it in a tool result, _meta or error.
+   */
+  monidApiKey: string | null;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -60,8 +62,9 @@ export async function upsertCreator(input: {
 }
 
 /**
- * Loads a signed-in creator with the Monid key decrypted. Throws a reconnect hint (never the key)
- * if the creator does not exist.
+ * Loads a signed-in creator with the legacy Monid key decrypted, or null when there is none (or it
+ * no longer decrypts): keyless creators use their Monid connection. Throws a reconnect hint (never
+ * the key) only if the creator does not exist.
  */
 export async function loadCreator(creatorId: string): Promise<LoadedCreator> {
   if (!isUuid(creatorId)) throw new Error("Not signed in to June. Reconnect June in Claude.");
@@ -77,13 +80,13 @@ export async function loadCreator(creatorId: string): Promise<LoadedCreator> {
     .where(eq(t.id, creatorId))
     .limit(1);
   if (!row) throw new Error("June doesn't know this account any more. Reconnect June in Claude.");
-  if (!row.monidKeyEnc) {
-    throw new Error(`Add your Monid key first: ${baseUrl()}/dashboard/settings`);
+  let monidApiKey: string | null = null;
+  if (row.monidKeyEnc) {
+    try {
+      monidApiKey = decryptSecret(row.monidKeyEnc);
+    } catch {
+      monidApiKey = null;
+    }
   }
-  return {
-    id: row.id,
-    xHandle: row.xHandle,
-    igHandle: row.igHandle,
-    monidApiKey: decryptSecret(row.monidKeyEnc),
-  };
+  return { id: row.id, xHandle: row.xHandle, igHandle: row.igHandle, monidApiKey };
 }
