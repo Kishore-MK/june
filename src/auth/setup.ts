@@ -1,7 +1,10 @@
 /**
- * The "Monid key + handles" step, shared by Finish setup (/auth/setup), settings and /authorize.
- * The key is checked with Monid's free whoami call (validateMonidKey) under a timeout, and is never
- * echoed back in an error.
+ * The handles step, shared by Finish setup (/auth/setup), Settings and /authorize. New accounts give
+ * no Monid key: Claude reads their posts through the creator's own Monid connector.
+ *
+ * Legacy only: accounts made before that may still paste an old Monid key in Settings to move their
+ * history onto their login (parseLegacyKey + checkKey + saveMonidKey). The key is checked with
+ * Monid's free whoami call under a timeout and never echoed back in an error.
  */
 import { Handle } from "@/core/contracts";
 
@@ -16,6 +19,41 @@ export type SetupError =
   | "handles"
   | "x_format"
   | "ig_format";
+
+export interface HandlesInput {
+  xHandle: string | null;
+  igHandle: string | null;
+  /** "I'm just starting / no posts yet": no handle needed. */
+  startingFresh: boolean;
+}
+
+export type HandlesError = "handles" | "x_format" | "ig_format";
+
+/** X and/or Instagram handle, or "starting fresh". Form fields: x_handle, ig_handle, starting_fresh=on. */
+export function parseHandles(
+  body: URLSearchParams,
+): { ok: true; value: HandlesInput } | { ok: false; errors: HandlesError[] } {
+  const x = parseHandle(body.get("x_handle") ?? "");
+  const ig = parseHandle(body.get("ig_handle") ?? "");
+  const startingFresh = body.get("starting_fresh") === "on";
+  const errors: HandlesError[] = [];
+  if (x.error) errors.push("x_format");
+  if (ig.error) errors.push("ig_format");
+  if (!x.error && !ig.error && !x.value && !ig.value && !startingFresh) errors.push("handles");
+  if (errors.length > 0) return { ok: false, errors };
+  return { ok: true, value: { xHandle: x.value, igHandle: ig.value, startingFresh } };
+}
+
+/** Legacy claim (Settings): just the old key. */
+export function parseLegacyKey(
+  body: URLSearchParams,
+): { ok: true; key: string } | { ok: false; error: "key_missing" | "key_format" } {
+  const key = (body.get("monid_key") ?? "").trim();
+  if (!key) return { ok: false, error: "key_missing" };
+  if (key.length < 8 || key.length > 512 || /\s/.test(key))
+    return { ok: false, error: "key_format" };
+  return { ok: true, key };
+}
 
 export interface SetupInput {
   /** Empty string = keep the current key (settings only). */
@@ -78,13 +116,13 @@ const HANDLE_RULE = "Use letters, numbers, dots or underscores (up to 30).";
 
 /** Plain words for every setup error. Never includes the key. */
 export const SETUP_MESSAGES: Record<SetupError, string> = {
-  key_missing: "Paste your Monid key.",
+  key_missing: "Paste your old Monid key.",
   key_format: "That doesn't look like a Monid key. Copy it again from app.monid.ai.",
   key_rejected: "Monid didn't accept this key. Check it at app.monid.ai and paste it again.",
   key_taken: "This Monid key is already on another June account.",
   monid:
     "We couldn't reach Monid just now. Nothing is wrong with your details. Try again in a moment.",
-  handles: "Add your X or Instagram handle (at least one).",
+  handles: "Add your X or Instagram handle, or tick “I’m just starting”.",
   x_format: HANDLE_RULE,
   ig_format: HANDLE_RULE,
 };

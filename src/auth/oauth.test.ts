@@ -6,8 +6,8 @@ import { GET as prmMcpGET } from "../../app/.well-known/oauth-protected-resource
 import { GET as prmGET } from "../../app/.well-known/oauth-protected-resource/route";
 import { signInLimits } from "./accounts";
 import { baseUrl } from "./config";
-import { keyLookup, sha256Hex } from "./crypto";
-import { creatorIdFrom, loadCreator, withJuneAuth } from "./index";
+import { sha256Hex } from "./crypto";
+import { creatorIdFrom, withJuneAuth } from "./index";
 import { authorizeLimiter } from "./rate-limit";
 import { readSession } from "./sessions";
 import {
@@ -226,67 +226,70 @@ describe("POST /authorize", () => {
     return { ...p, tx: p.tx ?? "", clientId };
   }
 
-  it("redirects with code, state and iss, and stores the key only encrypted", async () => {
+  it("handles step: redirects with code, state and iss, and stores no Monid key", async () => {
     const clientId = await registerClientId();
-    const key = fakeKey();
-    const { url } = await signIn({ clientId, key, x: "@Some_One", state: "xyz" });
+    const { url } = await signIn({ clientId, x: "@Some_One", state: "xyz" });
     expect(`${url.origin}${url.pathname}`).toBe(CLAUDE_CALLBACK);
     expect(url.searchParams.get("code")).toMatch(/^jac_/);
     expect(url.searchParams.get("state")).toBe("xyz");
     expect(url.searchParams.get("iss")).toBe(baseUrl());
-    expect(validate).toHaveBeenCalledWith(key);
+    expect(validate).not.toHaveBeenCalled();
 
-    const [row] = await db()
-      .select()
-      .from(schema.creators)
-      .where(eq(schema.creators.monidKeyLookup, keyLookup(key)));
-    expect(row?.xHandle).toBe("some_one");
-    expect(row?.igHandle).toBeNull();
-    expect(row?.monidKeyHint).toBe(key.slice(-4));
-    expect(row?.monidKeyEnc?.startsWith("v1:")).toBe(true);
-    expect(row?.monidKeyEnc).not.toContain(key);
     const [code] = await db()
       .select()
       .from(schema.oauthCodes)
       .where(eq(schema.oauthCodes.codeHash, sha256Hex(url.searchParams.get("code") ?? "")));
-    expect(code?.creatorId).toBe(row?.id);
-  });
-
-  it("needs at least one handle and shows friendly inline errors", async () => {
-    const p = await page();
-    const key = fakeKey();
-    const res = await submitForm({ tx: p.tx, cookie: p.cookie, key });
-    expect(res.status).toBe(400);
-    const html = await res.text();
-    expect(html).toContain("Add your X or Instagram handle (at least one).");
-    expect(html).not.toContain(key); // the key is never echoed back
-    expect(validate).not.toHaveBeenCalled();
-
-    const bad = await submitForm({ tx: p.tx, cookie: p.cookie, key, x: "not a handle!" });
-    expect(await bad.text()).toContain("Use letters, numbers, dots or underscores");
-  });
-
-  it("explains a rejected key and stores nothing", async () => {
-    const p = await page();
-    const key = fakeKey("bad_monid");
-    const res = await submitForm({ tx: p.tx, cookie: p.cookie, key, ig: "cafe.daily" });
-    expect(res.status).toBe(400);
-    const html = await res.text();
-    expect(html).toContain("Monid didn&#39;t accept this key");
-    expect(html).not.toContain(key);
-    const rows = await db()
+    const [row] = await db()
       .select()
       .from(schema.creators)
-      .where(eq(schema.creators.monidKeyLookup, keyLookup(key)));
-    expect(rows).toHaveLength(0);
+      .where(eq(schema.creators.id, code?.creatorId ?? ""));
+    expect(row?.xHandle).toBe("some_one");
+    expect(row?.igHandle).toBeNull();
+    expect(row?.monidKeyEnc).toBeNull();
+    expect(row?.monidKeyLookup).toBeNull();
+    expect(row?.onboarding).toEqual({ startingFresh: false });
   });
 
-  it("answers kindly when Monid cannot be reached", async () => {
-    validate.mockRejectedValueOnce(new Error("network down"));
+  it("the handles step asks for no key and needs a handle or 'just starting'", async () => {
     const p = await page();
-    const res = await submitForm({ tx: p.tx, cookie: p.cookie, key: fakeKey(), x: "june" });
-    expect(res.status).toBe(503);
-    expect(await res.text()).toContain("We couldn&#39;t reach Monid just now");
+    const up = await signUpOnAuthorize({ tx: p.tx, cookie: p.cookie, name: "Ana" });
+    expect(up.html).toContain("<h1>One last step</h1>");
+    expect(up.html).not.toContain("monid_key");
+    expect(up.html).not.toContain("Monid key");
+    expect(up.html).toContain('name="starting_fresh"');
+
+    const res = await submitForm({ tx: up.tx ?? "", cookie: p.cookie, session: up.session });
+    expect(res.status).toBe(400);
+    expect(await res.text()).toContain("Add your X or Instagram handle, or tick");
+
+    const bad = await submitForm({
+      tx: up.tx ?? "",
+      cookie: p.cookie,
+      session: up.session,
+      x: "not a handle!",
+    });
+    expect(await bad.text()).toContain("Use letters, numbers, dots or underscores");
+    expect(validate).not.toHaveBeenCalled();
+  });
+
+  it("starting fresh connects without a handle and is remembered", async () => {
+    const p = await page();
+    const up = await signUpOnAuthorize({ tx: p.tx, cookie: p.cookie, name: "Neo" });
+    const res = await postStep({
+      tx: up.tx ?? "",
+      cookie: `${p.cookie}; ${up.session}`,
+      step: "setup",
+      fields: { x_handle: "", ig_handle: "", starting_fresh: "on" },
+    });
+    expect(res.status).toBe(303);
+    const code = new URL(res.headers.get("location") ?? "").searchParams.get("code") ?? "";
+    expect(code).toMatch(/^jac_/);
+    const [row] = await db()
+      .select()
+      .from(schema.creators)
+      .where(eq(schema.creators.id, (await readSession(up.session?.split("=")[1])) ?? ""));
+    expect(row?.xHandle).toBeNull();
+    expect(row?.onboarding).toEqual({ startingFresh: true });
   });
 
   it("refuses a tampered form, a missing cookie and another browser's cookie", async () => {
@@ -323,26 +326,6 @@ describe("POST /authorize", () => {
     const view = await postStep({ tx: "x", step: "view_signup", ip: "203.0.113.9" });
     expect(view.status).toBe(400);
   });
-
-  it("refuses a Monid key that is already on another June account", async () => {
-    const key = fakeKey();
-    const first = await page();
-    expect(
-      (await submitForm({ tx: first.tx, cookie: first.cookie, key, x: "first_x" })).status,
-    ).toBe(303);
-    const second = await page();
-    const res = await submitForm({ tx: second.tx, cookie: second.cookie, key, ig: "other" });
-    expect(res.status).toBe(409);
-    const html = await res.text();
-    expect(html).toContain("This Monid key is already on another June account.");
-    expect(html).not.toContain(key);
-    const rows = await db()
-      .select()
-      .from(schema.creators)
-      .where(eq(schema.creators.monidKeyLookup, keyLookup(key)));
-    expect(rows).toHaveLength(1);
-    expect(rows[0]?.xHandle).toBe("first_x");
-  });
 });
 
 describe("/authorize with June accounts", () => {
@@ -372,7 +355,7 @@ describe("/authorize with June accounts", () => {
     return row?.creatorId;
   };
 
-  it("new creator: create account, add the key, get a code", async () => {
+  it("new creator: create account, add a handle, get a code", async () => {
     const p = await page();
     const toSignUp = await postStep({ tx: p.tx, cookie: p.authz, step: "view_signup" });
     const signUpScreen = await readStep(toSignUp);
@@ -387,7 +370,7 @@ describe("/authorize with June accounts", () => {
     expect(setCookie).toContain("SameSite=Lax");
     expect(setCookie).toContain("Path=/");
     expect(setCookie).not.toContain(TEST_PASSWORD);
-    // No key yet: the key + handles step, and Allow does not skip it.
+    // No handle yet: the handles step, and Allow does not skip it.
     expect(up.html).toContain("<h1>One last step</h1>");
     expect(up.html).toContain("Hi Mia.");
     const cookie = `${p.authz}; ${up.session}`;
@@ -544,8 +527,7 @@ describe("/authorize with June accounts", () => {
 describe("POST /oauth/token", () => {
   it("runs the full code flow with PKCE and lets the token into /mcp", async () => {
     const clientId = await registerClientId();
-    const key = fakeKey();
-    const s = await signIn({ clientId, key, x: "june_fan" });
+    const s = await signIn({ clientId, x: "june_fan" });
     const { res, body } = await token({
       grant_type: "authorization_code",
       code: s.code,
@@ -572,13 +554,14 @@ describe("POST /oauth/token", () => {
     const auth = (await mcp.json()) as { creatorId: string; clientId: string };
     expect(auth.clientId).toBe(clientId);
 
-    const creator = await loadCreator(auth.creatorId);
-    expect(creator).toEqual({
-      id: auth.creatorId,
-      xHandle: "june_fan",
-      igHandle: null,
-      monidApiKey: key,
-    });
+    // New accounts carry no Monid key: the token's creator is the account with these handles.
+    const [creator] = await db()
+      .select()
+      .from(schema.creators)
+      .where(eq(schema.creators.id, auth.creatorId));
+    expect(creator?.xHandle).toBe("june_fan");
+    expect(creator?.igHandle).toBeNull();
+    expect(creator?.monidKeyEnc).toBeNull();
   });
 
   it("rejects a wrong verifier, and the code is burned afterwards", async () => {

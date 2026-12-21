@@ -3,8 +3,16 @@
  * from `loadDashboard`; the view settings (`?status=`, `?range=`) are plain links, no client state.
  */
 import Link from "next/link";
+import { type ConnectProvider, connectPath } from "@/connect";
 import s from "@/site/dashboard.module.css";
 import { siteLinks } from "@/site/install";
+import {
+  cadenceLine,
+  GOAL_LABEL,
+  type OnboardingAnswers,
+  PLATFORM_LABEL,
+  TONE_LABEL,
+} from "@/site/onboarding/schema";
 import { CopyPrompt } from "./CopyPrompt";
 import type { DashboardData, DayCount, IdeaRow, IdeaStatus } from "./data";
 import {
@@ -27,14 +35,21 @@ import {
   CheckIcon,
   HeartIcon,
   InstagramIcon,
-  KeyIcon,
   PlugIcon,
   PromptIcons,
   ReplyIcon,
   TrendIcon,
   XIcon,
 } from "./icons";
+import { hourLabel, type PlatformProfile } from "./profile";
 import { ASK_JUNE, claudeAppLink, claudeChatLink, FIRST_PROMPT, TODAY_PROMPT } from "./prompts";
+
+const PROVIDER_NAME: Record<ConnectProvider, string> = { monid: "Monid", higgsfield: "Higgsfield" };
+
+/** Starts the sign-in for a provider and comes back to the dashboard. */
+export function connectHref(provider: ConnectProvider, returnTo = "/dashboard"): string {
+  return `${connectPath(provider)}?returnTo=${encodeURIComponent(returnTo)}`;
+}
 
 export interface Account {
   name: string;
@@ -62,6 +77,16 @@ export function DashboardView({
             Claude is signed out of June. Your history is still here. Reconnect any time.
           </p>
         ) : null}
+        {view.connected ? (
+          <p className={s.flash} role="status">
+            {PROVIDER_NAME[view.connected]} connected
+          </p>
+        ) : null}
+        {view.connectError ? (
+          <p className={s.flash} role="alert">
+            Couldn’t connect {PROVIDER_NAME[view.connectError]}. Try again.
+          </p>
+        ) : null}
 
         <section className={s.hello}>
           <p className={s.helloDate}>{todayLabel()}</p>
@@ -71,6 +96,8 @@ export function DashboardView({
 
         {empty ? <EmptyHero connected={data.claude.connected} /> : <StatRow data={data} />}
 
+        <ProfileCard data={data} />
+
         <div className={s.grid}>
           {empty ? null : (
             <div className={s.colMain}>
@@ -79,11 +106,11 @@ export function DashboardView({
             </div>
           )}
           <aside className={s.colSide} data-wide={empty ? "" : undefined}>
-            {data.claude.connected ? <AskCard /> : empty ? null : <SetupCard />}
+            {data.claude.connected ? <AskCard /> : <SetupCard data={data} />}
             <Connections data={data} username={account.username} />
             <VoiceCard data={data} />
             <Learned data={data} />
-            <Credit data={data} />
+            {data.monid.runs > 0 ? <Credit data={data} /> : null}
           </aside>
         </div>
       </main>
@@ -416,9 +443,29 @@ function IdeasCard({ data, view }: { data: DashboardData; view: View }) {
   );
 }
 
+/** Reel state on an idea: a plan, being made, ready to watch, or failed. */
+function ReelMeta({ idea }: { idea: IdeaRow }) {
+  if (idea.reel === "ready" && idea.videoUrl) {
+    return (
+      <a href={idea.videoUrl} target="_blank" rel="noopener noreferrer" className={s.textLink}>
+        Watch Reel <ArrowUpRight size={14} />
+      </a>
+    );
+  }
+  const label =
+    idea.reel === "making" ? "Making Reel…" : idea.reel === "failed" ? "Reel failed" : "Reel";
+  return (
+    <span className={s.metaItem} data-reel={idea.reel}>
+      <InstagramIcon size={16} />
+      {label}
+    </span>
+  );
+}
+
 function Idea({ idea }: { idea: IdeaRow }) {
   const r = idea.result;
-  const platform = r?.platform ?? (idea.status === "copied_ig" ? "instagram" : "x");
+  const platform =
+    r?.platform ?? (idea.status === "copied_ig" || idea.reel !== "none" ? "instagram" : "x");
   const text = (platform === "instagram" ? idea.igCaption : idea.xText).replace(/\n{2,}/g, "\n");
   return (
     <li className={s.idea} data-status={idea.status}>
@@ -437,6 +484,7 @@ function Idea({ idea }: { idea: IdeaRow }) {
             <TrendIcon size={16} />
             <span className={s.trend}>{idea.trend}</span>
           </span>
+          {idea.reel !== "none" ? <ReelMeta idea={idea} /> : null}
           <span className={s.metaItem}>{ago(idea.createdAt)}</span>
         </p>
       </div>
@@ -530,6 +578,146 @@ function EmptyHero({ connected }: { connected: boolean }) {
   );
 }
 
+// ---------- profile ----------
+
+const SHORT_DAY: Record<string, string> = {
+  Sunday: "Sun",
+  Monday: "Mon",
+  Tuesday: "Tue",
+  Wednesday: "Wed",
+  Thursday: "Thu",
+  Friday: "Fri",
+  Saturday: "Sat",
+};
+
+/** What June knows about you: numbers from your own posts, and your onboarding answers. */
+function ProfileCard({ data }: { data: DashboardData }) {
+  const { profile, creator } = data;
+  const monid = Boolean(data.connections.monid);
+  return (
+    <section className={s.card} id="profile" aria-labelledby="profile-h">
+      <div className={s.cardHeadRow}>
+        <div>
+          <h2 id="profile-h" className={s.cardTitle}>
+            Your profile
+          </h2>
+          <p className={s.cardSub}>
+            {profile
+              ? `From your recent posts${data.profileUpdatedAt ? `, updated ${ago(data.profileUpdatedAt)}` : ""}. Times in UTC.`
+              : "What June knows about how you post."}
+          </p>
+        </div>
+        <Link href="/dashboard/settings" className={s.textLink}>
+          Edit
+        </Link>
+      </div>
+      {profile ? (
+        <div className={s.pfPlatforms}>
+          {profile.platforms.map((p) => (
+            <PlatformStats key={p.platform} p={p} />
+          ))}
+        </div>
+      ) : creator.startingFresh ? (
+        <p className={s.pfEmpty}>
+          <strong>June will learn as you post.</strong> Until then it uses your answers below.
+        </p>
+      ) : monid ? (
+        <p className={s.pfEmpty}>
+          <strong>Building your profile…</strong> It shows up here after your first chat with June
+          in Claude.
+        </p>
+      ) : (
+        <div className={s.pfEmpty}>
+          <p>
+            <strong>Connect Monid so June can learn how you post.</strong> One sign-in, no keys.
+          </p>
+          <a className={s.secondaryBtn} href={connectHref("monid")}>
+            Connect Monid
+          </a>
+        </div>
+      )}
+      {creator.onboarding ? <Answers a={creator.onboarding} /> : null}
+    </section>
+  );
+}
+
+function PlatformStats({ p }: { p: PlatformProfile }) {
+  const ig = p.platform === "instagram";
+  const stats: { label: string; value: string; unit?: string }[] = [];
+  if (p.postsPerWeek !== null) {
+    stats.push({
+      label: "Posts a week",
+      value: String(Math.round(p.postsPerWeek * 10) / 10),
+    });
+  }
+  if (ig && p.reelsShare !== null)
+    stats.push({ label: "Reels", value: String(p.reelsShare), unit: "%" });
+  if (p.bestDays[0]) {
+    stats.push({ label: "Best day", value: SHORT_DAY[p.bestDays[0]] ?? p.bestDays[0] });
+  }
+  if (p.bestHours[0] !== undefined)
+    stats.push({ label: "Best hour", value: hourLabel(p.bestHours[0]) });
+  if (p.medianLength !== null && stats.length < 4) {
+    stats.push({
+      label: ig ? "Usual caption" : "Usual length",
+      value: fmt(Math.round(p.medianLength)),
+      unit: "chars",
+    });
+  }
+  const top = p.topPosts[0];
+  return (
+    <div className={s.pfPlatform}>
+      <p className={s.pfHead}>
+        {ig ? <InstagramIcon size={16} /> : <XIcon size={16} />}
+        {ig ? "Instagram" : "X"}
+      </p>
+      <dl className={s.pfStats}>
+        {stats.slice(0, 4).map((st) => (
+          <div key={st.label} className={s.pfStat}>
+            <dt className={s.pfLabel}>{st.label}</dt>
+            <dd className={s.pfValue}>
+              {st.value}
+              {st.unit ? <span className={s.pfUnit}>{st.unit}</span> : null}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {top ? (
+        <p className={s.pfTop}>
+          <span className={s.pfLabel}>Your best lately</span>
+          <span className={s.pfTopText}>“{top.text}”</span>
+          {top.url ? (
+            <a href={top.url} target="_blank" rel="noopener noreferrer" className={s.textLink}>
+              View <ArrowUpRight size={14} />
+            </a>
+          ) : null}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function Answers({ a }: { a: OnboardingAnswers }) {
+  const rows: [string, string][] = [
+    ["Posts about", a.topics],
+    ...(a.audience ? ([["For", a.audience]] as [string, string][]) : []),
+    ["Goal", GOAL_LABEL[a.goal]],
+    ["Rhythm", cadenceLine(a.cadence)],
+    ["Sounds", a.tone.map((t) => TONE_LABEL[t]).join(", ")],
+    ["Mostly on", PLATFORM_LABEL[a.mainPlatform]],
+  ];
+  return (
+    <dl className={s.answers} aria-label="Your answers">
+      {rows.map(([k, v]) => (
+        <div key={k} className={s.answer}>
+          <dt className={s.pfLabel}>{k}</dt>
+          <dd className={s.answerValue}>{v}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 // ---------- side column ----------
 
 function AskCard() {
@@ -576,55 +764,76 @@ function AskCard() {
   );
 }
 
-function SetupCard() {
+/** New or signed-out accounts: the four steps, with the ones already done ticked. */
+function SetupCard({ data }: { data: DashboardData }) {
   const { installLink } = siteLinks();
+  const monid = Boolean(data.connections.monid);
+  const higgsfield = Boolean(data.connections.higgsfield);
   return (
     <section className={`${s.card} ${s.lead}`} aria-labelledby="setup-h">
       <h2 id="setup-h" className={s.cardTitle}>
-        Reconnect June to Claude
+        Set up June
       </h2>
-      <p className={s.cardSub}>Claude is not signed in to June right now.</p>
+      <p className={s.cardSub}>One sign-in each. No keys, no passwords to share.</p>
       <ol className={s.steps}>
-        <li className={s.step}>
-          <span className={s.stepNum}>1</span>
-          <div className={s.stepBody}>
-            <p>
-              <strong>Add June to Claude.</strong> Sign in with your June account.
-            </p>
-            <a className={s.secondaryBtn} href={installLink} target="_blank" rel="noopener">
-              Add June <ArrowUpRight size={16} />
+        <Step n={1} done={monid}>
+          <p>
+            <strong>Connect Monid.</strong> June reads your public posts and trends through it.
+          </p>
+          {monid ? null : (
+            <a className={s.secondaryBtn} href={connectHref("monid")}>
+              Connect Monid
             </a>
+          )}
+        </Step>
+        <Step n={2} done={higgsfield}>
+          <p>
+            <strong>Connect Higgsfield.</strong> Optional, for Reels. Needs a paid Higgsfield plan.
+          </p>
+          {higgsfield ? null : (
+            <a className={s.secondaryBtn} href={connectHref("higgsfield")}>
+              Connect Higgsfield
+            </a>
+          )}
+        </Step>
+        <Step n={3} done={data.claude.connected}>
+          <p>
+            <strong>Add June to Claude.</strong> Sign in with your June account.
+          </p>
+          <a className={s.secondaryBtn} href={installLink} target="_blank" rel="noopener">
+            Add June <ArrowUpRight size={16} />
+          </a>
+        </Step>
+        <Step n={4} done={false}>
+          <p>
+            <strong>Say hi to June.</strong> “{FIRST_PROMPT}”
+          </p>
+          <div className={s.stepActions}>
+            <a
+              className={s.secondaryBtn}
+              href={claudeChatLink(FIRST_PROMPT)}
+              target="_blank"
+              rel="noopener"
+            >
+              Open Claude <ArrowUpRight size={16} />
+            </a>
+            <CopyPrompt text={FIRST_PROMPT} className={s.secondaryBtn} />
           </div>
-        </li>
-        <li className={s.step}>
-          <span className={s.stepNum}>2</span>
-          <div className={s.stepBody}>
-            <p>
-              <strong>Say hi to June.</strong> “{FIRST_PROMPT}”
-            </p>
-            <div className={s.stepActions}>
-              <a
-                className={s.secondaryBtn}
-                href={claudeChatLink(FIRST_PROMPT)}
-                target="_blank"
-                rel="noopener"
-              >
-                Open Claude <ArrowUpRight size={16} />
-              </a>
-              <CopyPrompt text={FIRST_PROMPT} className={s.secondaryBtn} />
-            </div>
-          </div>
-        </li>
-        <li className={s.step}>
-          <span className={s.stepNum}>3</span>
-          <div className={s.stepBody}>
-            <p>
-              <strong>Come back here.</strong> Everything June makes with you shows up on this page.
-            </p>
-          </div>
-        </li>
+        </Step>
       </ol>
     </section>
+  );
+}
+
+function Step(props: { n: number; done: boolean; children: React.ReactNode }) {
+  return (
+    <li className={s.step} data-done={props.done ? "" : undefined}>
+      <span className={s.stepNum}>
+        {props.done ? <CheckIcon size={16} /> : props.n}
+        <span className={s.srOnly}>{props.done ? " (done)" : ""}</span>
+      </span>
+      <div className={s.stepBody}>{props.children}</div>
+    </li>
   );
 }
 
@@ -658,9 +867,16 @@ function Connections({ data, username }: { data: DashboardData; username: string
         <Row icon={<InstagramIcon />} name="Instagram">
           {creator.igHandle ? `@${creator.igHandle}` : "Not set"}
         </Row>
-        <Row icon={<KeyIcon />} name="Monid key">
-          …{creator.keyHint}
-        </Row>
+        <ProviderRow
+          provider="monid"
+          does="Reads your posts and trends"
+          connection={data.connections.monid}
+        />
+        <ProviderRow
+          provider="higgsfield"
+          does="Makes your Reels with your Higgsfield credits. Needs a paid plan."
+          connection={data.connections.higgsfield}
+        />
       </ul>
       <div className={s.connFoot}>
         {claude.connected ? (
@@ -671,13 +887,47 @@ function Connections({ data, username }: { data: DashboardData; username: string
           </form>
         ) : null}
         <Link href="/dashboard/settings" className={s.textLink}>
-          Key and handles in Settings →
+          Handles and answers in Settings →
         </Link>
       </div>
       {claude.connected ? (
         <p className={s.cardNote}>Your history stays. June never posts for you.</p>
       ) : null}
     </section>
+  );
+}
+
+/** Monid or Higgsfield: Connect (starts the sign-in) or the account + a small Disconnect. */
+function ProviderRow(props: {
+  provider: ConnectProvider;
+  does: string;
+  connection?: { accountLabel: string | null };
+}) {
+  const name = PROVIDER_NAME[props.provider];
+  const c = props.connection;
+  return (
+    <li className={s.providerRow}>
+      <span className={s.rowIcon}>
+        <PlugIcon />
+      </span>
+      <span className={s.providerText}>
+        <span className={s.rowName}>{name}</span>
+        <span className={s.providerDoes}>
+          {c ? `${c.accountLabel ? `${c.accountLabel} · ` : ""}Connected` : props.does}
+        </span>
+      </span>
+      {c ? (
+        <form method="post" action={`${connectPath(props.provider)}/disconnect`}>
+          <button type="submit" className={s.smallBtn} aria-label={`Disconnect ${name}`}>
+            Disconnect
+          </button>
+        </form>
+      ) : (
+        <a className={s.smallBtn} href={connectHref(props.provider)}>
+          Connect<span className={s.srOnly}> {name}</span>
+        </a>
+      )}
+    </li>
   );
 }
 

@@ -3,9 +3,12 @@
  * Every query filters by creator_id. No Monid key, token or hash ever leaves this module.
  */
 import { and, desc, eq, gt, gte, isNull, sql } from "drizzle-orm";
+import { type Connection, type ConnectProvider, listConnections } from "@/connect";
 import type { Metrics, VoiceProfile } from "@/core/contracts";
 import { db, schema } from "@/db/client";
 import { engagement, median } from "@/learn";
+import { isStartingFresh, type OnboardingAnswers, readOnboarding } from "@/site/onboarding/schema";
+import { type ProfileView, readProfile, safeHttpUrl } from "./profile";
 
 export type IdeaStatus = "waiting" | "opened_x" | "copied_ig" | "posted" | "skipped";
 
@@ -16,6 +19,10 @@ export interface IdeaRow {
   igCaption: string;
   trend: string;
   status: IdeaStatus;
+  /** Where the Instagram Reel is: none (text idea), planned (has a Reel plan), making, ready, failed. */
+  reel: "none" | "planned" | "making" | "ready" | "failed";
+  /** The finished Reel (http/https only), or null. */
+  videoUrl: string | null;
   /** Set once June found the real post (matched on its next look at your posts). */
   result: {
     platform: "x" | "instagram";
@@ -35,7 +42,19 @@ export interface DayCount {
 }
 
 export interface DashboardData {
-  creator: { xHandle: string | null; igHandle: string | null; keyHint: string; since: Date };
+  creator: {
+    xHandle: string | null;
+    igHandle: string | null;
+    keyHint: string;
+    since: Date;
+    onboarding: OnboardingAnswers | null;
+    startingFresh: boolean;
+  };
+  /** From creators.profile_stats, read loosely; null until June has built it. */
+  profile: ProfileView | null;
+  profileUpdatedAt: Date | null;
+  /** Monid and Higgsfield sign-ins made from the dashboard. Missing = not connected. */
+  connections: Partial<Record<ConnectProvider, Connection>>;
   claude: { connected: boolean; clientName: string | null; lastSeen: Date | null };
   totals: Record<IdeaStatus | "ideas", number>;
   ideas: IdeaRow[];
@@ -102,6 +121,9 @@ export async function loadDashboard(
       igHandle: creators.igHandle,
       keyHint: creators.monidKeyHint,
       since: creators.createdAt,
+      onboarding: creators.onboarding,
+      profileStats: creators.profileStats,
+      profileUpdatedAt: creators.profileUpdatedAt,
     })
     .from(creators)
     .where(eq(creators.id, creatorId))
@@ -112,7 +134,7 @@ export async function loadDashboard(
   const since = new Date(today - (DAILY_DAYS - 1) * DAY_MS);
   const dayExpr = sql<string>`to_char(${drafts.createdAt} at time zone 'UTC', 'YYYY-MM-DD')`;
 
-  const [draftRows, counts, ownPosts, tokenRows, voiceRow, ruleRows, monidRow, dayRows] =
+  const [draftRows, counts, ownPosts, tokenRows, voiceRow, ruleRows, monidRow, dayRows, conns] =
     await Promise.all([
       d
         .select({
@@ -122,6 +144,9 @@ export async function loadDashboard(
           igCaption: drafts.igCaption,
           trend: drafts.trend,
           status: drafts.status,
+          reel: drafts.reel,
+          videoUrl: drafts.videoUrl,
+          reelStatus: drafts.reelStatus,
           platform: drafts.matchedPlatform,
           postUrl: posts.url,
           metrics: posts.metrics,
@@ -187,6 +212,7 @@ export async function loadDashboard(
         .from(drafts)
         .where(and(eq(drafts.creatorId, creatorId), gte(drafts.createdAt, since)))
         .groupBy(dayExpr, drafts.status),
+      safeConnections(creatorId),
     ]);
 
   // Your usual post: the median engagement of your original posts on each platform.
@@ -206,6 +232,7 @@ export async function loadDashboard(
     igCaption: r.igCaption,
     trend: r.trend,
     status: STATUS[r.status] ?? "waiting",
+    ...reelOf(r),
     result:
       r.platform && r.metrics
         ? {
@@ -238,8 +265,17 @@ export async function loadDashboard(
   const lastAccess = tokenRows.find((t) => t.kind === "access");
   const monid = monidRow[0];
 
+  const { onboarding, profileStats, profileUpdatedAt, ...who } = creator;
   return {
-    creator: { ...creator, keyHint: creator.keyHint ?? "" },
+    creator: {
+      ...who,
+      keyHint: who.keyHint ?? "",
+      onboarding: readOnboarding(onboarding),
+      startingFresh: isStartingFresh(onboarding),
+    },
+    profile: readProfile(profileStats),
+    profileUpdatedAt,
+    connections: Object.fromEntries(conns.map((c) => [c.provider, c])),
     claude: {
       connected: Boolean(refresh),
       clientName: refresh?.clientName ?? lastAccess?.clientName ?? null,
@@ -260,6 +296,28 @@ export async function loadDashboard(
     postsTracked: ownPosts.length,
     daily: dailySeries(dayRows, now),
   };
+}
+
+/** Connected providers; any failure (not built yet, DB hiccup) reads as "not connected". */
+async function safeConnections(creatorId: string): Promise<Connection[]> {
+  try {
+    return await listConnections(creatorId);
+  } catch {
+    return [];
+  }
+}
+
+/** The Reel state of one draft, from reel_status, video_url and the Reel plan. */
+export function reelOf(r: {
+  reel: unknown;
+  videoUrl: string | null;
+  reelStatus: string | null;
+}): Pick<IdeaRow, "reel" | "videoUrl"> {
+  const videoUrl = safeHttpUrl(r.videoUrl);
+  if (videoUrl) return { reel: "ready", videoUrl };
+  if (r.reelStatus === "queued" || r.reelStatus === "running") return { reel: "making", videoUrl };
+  if (r.reelStatus === "failed") return { reel: "failed", videoUrl };
+  return { reel: r.reel ? "planned" : "none", videoUrl };
 }
 
 /** Revokes every live Claude token for this creator. Claude asks them to reconnect next time. */

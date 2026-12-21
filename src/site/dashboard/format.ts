@@ -1,4 +1,5 @@
 /** Pure helpers for the dashboard view: query parsing, links, numbers and dates. */
+import type { ConnectProvider } from "@/connect";
 import type { DayCount, IdeaStatus } from "./data";
 
 export type StatusFilter = "all" | "waiting" | "opened" | "posted" | "skipped";
@@ -8,13 +9,24 @@ export interface View {
   status: StatusFilter;
   range: Range;
   done?: "disconnected";
+  /** `?connected=monid` after a sign-in finished. */
+  connected?: ConnectProvider;
+  /** `?connect_error=higgsfield` after a sign-in failed. */
+  connectError?: ConnectProvider;
 }
 
 export type Query = Record<string, string | string[] | undefined>;
 
 const FILTERS: readonly StatusFilter[] = ["all", "waiting", "opened", "posted", "skipped"];
 
-/** Reads `?status=`, `?range=` and `?done=`; anything unknown falls back to the default. */
+const PROVIDERS: readonly ConnectProvider[] = ["monid", "higgsfield"];
+const provider = (v: string | undefined) =>
+  PROVIDERS.includes(v as ConnectProvider) ? (v as ConnectProvider) : undefined;
+
+/**
+ * Reads `?status=`, `?range=`, `?done=`, `?connected=` and `?connect_error=`; anything unknown
+ * falls back to the default.
+ */
 export function parseView(query: Query = {}): View {
   const one = (k: string) => (typeof query[k] === "string" ? (query[k] as string) : undefined);
   const status = one("status");
@@ -22,11 +34,16 @@ export function parseView(query: Query = {}): View {
     status: FILTERS.includes(status as StatusFilter) ? (status as StatusFilter) : "all",
     range: one("range") === "30" ? 30 : 14,
     done: one("done") === "disconnected" ? "disconnected" : undefined,
+    connected: provider(one("connected")),
+    connectError: provider(one("connect_error")),
   };
 }
 
 /** A /dashboard link that keeps the other view settings and drops defaults. */
-export function dashboardHref(view: View, change: Partial<Omit<View, "done">>): string {
+export function dashboardHref(
+  view: View,
+  change: Partial<Omit<View, "done" | "connected" | "connectError">>,
+): string {
   const next = { ...view, ...change };
   const q = new URLSearchParams();
   if (next.range !== 14) q.set("range", String(next.range));

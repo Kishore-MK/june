@@ -1,15 +1,15 @@
 /**
  * POST handlers for /auth/sign-up, /auth/sign-in, /auth/sign-out and /auth/setup.
  * Plain HTML form posts: same-origin check, 303 redirects with `?error=<code>`, and never an echo
- * of the password or the Monid key.
+ * of the password or a (legacy) Monid key.
  */
 import {
   allowSignIn,
   allowSignUp,
   createAccount,
   loadAccount,
-  saveHandles,
   saveMonidKey,
+  saveSetup,
   verifyLogin,
 } from "@/auth/accounts";
 import { clientIp, readParams } from "@/auth/http";
@@ -22,8 +22,9 @@ import {
   sessionFromRequest,
   sessionToken,
 } from "@/auth/sessions";
-import { checkKey, parseSetup, type ValidateKey } from "@/auth/setup";
+import { checkKey, parseHandles, parseLegacyKey, type ValidateKey } from "@/auth/setup";
 import { isSameOrigin, redirectTo } from "@/site/dashboard/session";
+import { FIELD, parseOnboardingForm } from "@/site/onboarding/schema";
 
 const MAX_BODY = 4 * 1024;
 
@@ -88,9 +89,28 @@ export async function signOut(req: Request): Promise<Response> {
   return redirectTo("/signin?done=signed-out", clearedSessionCookie());
 }
 
+/** The form values echoed back on an error, so nobody types their answers twice. Never the key. */
+function echo(body: URLSearchParams): Record<string, string | undefined> {
+  return {
+    form: "1",
+    x: (body.get("x_handle") ?? "").slice(0, 31),
+    ig: (body.get("ig_handle") ?? "").slice(0, 31),
+    fresh: body.get(FIELD.startingFresh) === "on" ? "1" : undefined,
+    topics: (body.get(FIELD.topics) ?? "").slice(0, 200),
+    audience: (body.get(FIELD.audience) ?? "").slice(0, 160),
+    goal: (body.get(FIELD.goal) ?? "").slice(0, 16),
+    cx: (body.get(FIELD.cadenceX) ?? "").slice(0, 2),
+    ci: (body.get(FIELD.cadenceIg) ?? "").slice(0, 2),
+    tone: body.getAll(FIELD.tone).slice(0, 8).join(",").slice(0, 120),
+    main: (body.get(FIELD.mainPlatform) ?? "").slice(0, 16),
+  };
+}
+
 /**
- * Finish setup (key required) and settings (key optional: blank keeps the current one).
- * `from=settings` sends the creator back to settings; anything else goes to the dashboard.
+ * Finish setup and Settings: handles (or "starting fresh") + onboarding answers. No Monid key.
+ * `from=settings` sends the creator back to Settings; anything else goes to the dashboard.
+ * `step=legacy` (Settings only) takes an old Monid key and runs the legacy claim, so accounts made
+ * before June had passwords keep their history.
  */
 export function createSetupHandler(deps: { validateKey: ValidateKey; timeoutMs?: number }) {
   const timeoutMs = deps.timeoutMs ?? 8000;
@@ -103,30 +123,37 @@ export function createSetupHandler(deps: { validateKey: ValidateKey; timeoutMs?:
     const body = await readParams(req, MAX_BODY).catch(() => null);
     if (!body) return redirectTo("/dashboard?error=expired");
 
-    const fromSettings = body.get("from") === "settings" && account.hasKey;
+    const fromSettings = body.get("from") === "settings";
     const page = fromSettings ? "/dashboard/settings" : "/dashboard";
-    const back = (error: string) =>
-      redirectTo(
-        withQuery(page, {
-          error,
-          x: (body.get("x_handle") ?? "").slice(0, 31),
-          ig: (body.get("ig_handle") ?? "").slice(0, 31),
-        }),
-      );
 
-    const parsed = parseSetup(body, !fromSettings);
-    if (!parsed.ok) return back(parsed.errors[0] ?? "expired");
-    const { key, xHandle, igHandle } = parsed.value;
-
-    if (!key) {
-      await saveHandles(creatorId, { xHandle, igHandle });
-      return redirectTo(`${page}?done=saved`);
+    if (body.get("step") === "legacy") {
+      const back = (error: string) => redirectTo(withQuery("/dashboard/settings", { error }));
+      const parsed = parseLegacyKey(body);
+      if (!parsed.ok) return back(parsed.error);
+      if (!allowSignIn(clientIp(req), `setup:${creatorId}`)) return back("slow");
+      const check = await checkKey(deps.validateKey, parsed.key, timeoutMs);
+      if (check !== "ok") return back(check);
+      const saved = await saveMonidKey({
+        creatorId,
+        monidApiKey: parsed.key,
+        xHandle: account.xHandle,
+        igHandle: account.igHandle,
+      });
+      if (!saved.ok) return saved.error === "gone" ? redirectTo("/signin") : back("key_taken");
+      return redirectTo(`/dashboard/settings?done=${saved.claimed ? "moved" : "saved"}`);
     }
-    if (!allowSignIn(clientIp(req), `setup:${creatorId}`)) return back("slow");
-    const check = await checkKey(deps.validateKey, key, timeoutMs);
-    if (check !== "ok") return back(check);
-    const saved = await saveMonidKey({ creatorId, monidApiKey: key, xHandle, igHandle });
-    if (!saved.ok) return saved.error === "gone" ? redirectTo("/signin") : back("key_taken");
-    return redirectTo(fromSettings ? `${page}?done=saved` : "/dashboard?done=ready");
+
+    const back = (error: string) => redirectTo(withQuery(page, { error, ...echo(body) }));
+    const handles = parseHandles(body);
+    if (!handles.ok) return back(handles.errors[0] ?? "expired");
+    const answers = parseOnboardingForm(body);
+    if (!answers.ok) return back(answers.errors[0] ?? "expired");
+    await saveSetup(creatorId, {
+      xHandle: handles.value.xHandle,
+      igHandle: handles.value.igHandle,
+      onboarding: { ...answers.value, startingFresh: handles.value.startingFresh },
+    });
+    // Step 3 of Finish setup: connect Monid (the dashboard shows it, skippable).
+    return redirectTo(fromSettings ? `${page}?done=saved` : "/dashboard?setup=monid");
   };
 }

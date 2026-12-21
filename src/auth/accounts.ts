@@ -1,10 +1,12 @@
 /**
- * June accounts: name + username + password. The Monid key is a data setting on the account,
- * never the login. Passwords are scrypt hashes (./password.ts); the key is AES-256-GCM encrypted
- * with an HMAC lookup (./crypto.ts), exactly as before.
+ * June accounts: name + username + password, plus handles and onboarding answers. New accounts have
+ * no Monid key (Claude uses the creator's own Monid connector). Old accounts may still carry one:
+ * it stays AES-256-GCM encrypted with an HMAC lookup (./crypto.ts), and saveMonidKey keeps the
+ * legacy claim working. Passwords are scrypt hashes (./password.ts).
  */
 import { eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db/client";
+import { isStartingFresh, type OnboardingAnswers, readOnboarding } from "@/site/onboarding/schema";
 import { encryptSecret, keyLookup } from "./crypto";
 import { dummyVerify, hashPassword, verifyPassword } from "./password";
 import { createRateLimiter } from "./rate-limit";
@@ -17,6 +19,12 @@ export interface Account {
   keyHint: string | null;
   xHandle: string | null;
   igHandle: string | null;
+  /** Complete onboarding answers, or null until they answer. */
+  onboarding: OnboardingAnswers | null;
+  /** Ticked "I'm just starting / no posts yet". */
+  startingFresh: boolean;
+  /** Handles step done: at least one handle, or starting fresh. Enough to connect Claude. */
+  ready: boolean;
 }
 
 /** Sign-in throttles: per IP, per username, and a global ceiling that holds even if X-Forwarded-For is spoofed. */
@@ -89,11 +97,13 @@ export async function loadAccount(creatorId: string): Promise<Account | null> {
       lookup: t.monidKeyLookup,
       xHandle: t.xHandle,
       igHandle: t.igHandle,
+      onboarding: t.onboarding,
     })
     .from(t)
     .where(eq(t.id, creatorId))
     .limit(1);
   if (!row?.username) return null;
+  const startingFresh = isStartingFresh(row.onboarding);
   return {
     id: row.id,
     name: row.name ?? row.username,
@@ -102,6 +112,9 @@ export async function loadAccount(creatorId: string): Promise<Account | null> {
     keyHint: row.keyHint,
     xHandle: row.xHandle,
     igHandle: row.igHandle,
+    onboarding: readOnboarding(row.onboarding),
+    startingFresh,
+    ready: Boolean(row.xHandle || row.igHandle) || startingFresh,
   };
 }
 
@@ -120,6 +133,7 @@ export type SaveKeyResult =
 export async function saveMonidKey(input: {
   creatorId: string;
   monidApiKey: string;
+  /** Both null = keep the handles already on the row that ends up owning the key. */
   xHandle: string | null;
   igHandle: string | null;
 }): Promise<SaveKeyResult> {
@@ -129,8 +143,9 @@ export async function saveMonidKey(input: {
     monidKeyEnc: encryptSecret(input.monidApiKey),
     monidKeyHint: input.monidApiKey.slice(-4),
     monidKeyLookup: lookup,
-    xHandle: input.xHandle,
-    igHandle: input.igHandle,
+    ...(input.xHandle || input.igHandle
+      ? { xHandle: input.xHandle, igHandle: input.igHandle }
+      : {}),
     updatedAt: sql`now()`,
   };
   return db().transaction(async (tx) => {
@@ -141,6 +156,7 @@ export async function saveMonidKey(input: {
         username: t.username,
         passwordHash: t.passwordHash,
         lookup: t.monidKeyLookup,
+        onboarding: t.onboarding,
       })
       .from(t)
       .where(eq(t.id, input.creatorId))
@@ -174,19 +190,47 @@ export async function saveMonidKey(input: {
         name: me.name,
         username: me.username,
         passwordHash: me.passwordHash,
+        // Answers given on the new login win; otherwise the old row keeps whatever it had.
+        ...(me.onboarding ? { onboarding: me.onboarding } : {}),
       })
       .where(eq(t.id, owner.id));
     return { ok: true, creatorId: owner.id, claimed: true } as const;
   });
 }
 
-/** Updates only the handles (settings without a new key). */
+/**
+ * Saves the handles step (/authorize). "Starting fresh" is merged into the onboarding json so the
+ * other answers, if any, are kept.
+ */
 export async function saveHandles(
   creatorId: string,
-  handles: { xHandle: string | null; igHandle: string | null },
+  handles: { xHandle: string | null; igHandle: string | null; startingFresh?: boolean },
+): Promise<void> {
+  const t = schema.creators;
+  const fresh = handles.startingFresh ?? false;
+  await db()
+    .update(t)
+    .set({
+      xHandle: handles.xHandle,
+      igHandle: handles.igHandle,
+      onboarding: sql`coalesce(${t.onboarding}, '{}'::jsonb) || jsonb_build_object('startingFresh', ${fresh}::boolean)`,
+      updatedAt: sql`now()`,
+    })
+    .where(eq(t.id, creatorId));
+}
+
+/** Saves Finish setup / Settings: handles and the full onboarding answers, in one update. */
+export async function saveSetup(
+  creatorId: string,
+  input: { xHandle: string | null; igHandle: string | null; onboarding: OnboardingAnswers },
 ): Promise<void> {
   await db()
     .update(schema.creators)
-    .set({ ...handles, updatedAt: sql`now()` })
+    .set({
+      xHandle: input.xHandle,
+      igHandle: input.igHandle,
+      onboarding: input.onboarding,
+      updatedAt: sql`now()`,
+    })
     .where(eq(schema.creators.id, creatorId));
 }

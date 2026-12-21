@@ -7,6 +7,8 @@ export function AuthShell(props: {
   children: ReactNode;
   /** Right side of the top bar (a link or the sign-out button). */
   aside?: ReactNode;
+  /** A wider card, for Finish setup and Settings. */
+  wide?: boolean;
 }) {
   return (
     <div className={s.page}>
@@ -18,7 +20,7 @@ export function AuthShell(props: {
         {props.aside}
       </header>
       <main className={s.main}>
-        <div className={s.card}>{props.children}</div>
+        <div className={props.wide ? `${s.card} ${s.cardWide}` : s.card}>{props.children}</div>
       </main>
     </div>
   );
