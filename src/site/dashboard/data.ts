@@ -228,6 +228,6 @@ export async function disconnectClaude(creatorId: string): Promise<number> {
     .update(t)
     .set({ revokedAt: new Date() })
     .where(and(eq(t.creatorId, creatorId), isNull(t.revokedAt)))
-    .returning({ hash: t.tokenHash });
+    .returning({ kind: t.kind });
   return rows.length;
 }

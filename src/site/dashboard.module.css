@@ -304,10 +304,12 @@
   font-size: 0.92rem;
 }
 
-.statBar {
+.statBar,
+.statHint {
   display: flex;
   align-items: center;
   gap: 0.5rem;
+  height: 1.1rem;
   margin-top: 0.7rem;
 }
 
@@ -333,7 +335,6 @@
 }
 
 .statHint {
-  margin-top: 0.7rem;
   color: var(--ink-soft);
   font-size: 0.78rem;
 }
@@ -435,8 +436,8 @@
 .ideaText {
   margin-top: 0.45rem;
   display: -webkit-box;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
   -webkit-box-orient: vertical;
   overflow: hidden;
   font-size: 0.98rem;
@@ -650,8 +651,182 @@
   letter-spacing: -0.03em;
 }
 
+/* ask June + setup steps */
+
+.ask,
+.setup {
+  margin-bottom: 1.25rem;
+  padding: 1.15rem 1.2rem 1rem;
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.askHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+}
+
+.askList {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+  margin-top: 0.85rem;
+  padding: 0;
+  list-style: none;
+}
+
+.askBtn {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-height: 3.6rem;
+  height: 100%;
+  padding: 0.6rem 0.85rem;
+  border-radius: 18px;
+  font-size: 0.93rem;
+  font-weight: 650;
+  line-height: 1.25;
+  text-decoration: none;
+  transition: transform 160ms var(--ease);
+}
+
+.askBtn[data-tone="peach"] {
+  background: linear-gradient(160deg, #ffeadf, #fff5ef);
+}
+
+.askBtn[data-tone="mint"] {
+  background: linear-gradient(160deg, #e3f5ea, #f2faf5);
+}
+
+.askBtn[data-tone="lilac"] {
+  background: linear-gradient(160deg, #efe9ff, #f7f3ff);
+}
+
+.askBtn[data-tone="sun"] {
+  background: linear-gradient(160deg, #fff4d6, #fffaeb);
+}
+
+.askBtn:hover {
+  transform: translateY(-1px);
+}
+
+.askBtn:active {
+  transform: scale(0.98);
+}
+
+.askEmoji {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.2rem;
+  height: 2.2rem;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 75%);
+  font-size: 1.05rem;
+}
+
+.askLabel {
+  flex: 1;
+}
+
+.askArrow {
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+}
+
+.askNote {
+  margin-top: 0.75rem;
+  color: var(--ink-soft);
+  font-size: 0.8rem;
+}
+
+.askNote a {
+  color: var(--link);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.steps {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 0.75rem;
+  padding: 0.75rem 0.85rem;
+  border-radius: 18px;
+  background: var(--surface-2);
+  font-size: 0.92rem;
+  text-align: left;
+}
+
+.stepNum {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  background: var(--sun);
+  color: #fff;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.stepBody {
+  flex: 1 1 12rem;
+}
+
+.stepActions {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.stepBtn,
+.copyBtn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.25rem;
+  padding: 0 0.95rem;
+  border: 0;
+  border-radius: 999px;
+  font: 600 0.85rem / 1 var(--font-body);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.stepBtn {
+  background: var(--pill);
+  color: var(--pill-ink);
+}
+
+.copyBtn {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1.5px var(--hairline);
+}
+
+.signIn .setup {
+  width: min(100%, 26rem);
+  margin: 1.25rem 0 0;
+}
+
 @media (min-width: 760px) {
   .stats {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .askList {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
@@ -692,6 +867,26 @@
     background: rgb(255 255 255 / 10%);
   }
 
+  .askBtn[data-tone="peach"] {
+    background: linear-gradient(160deg, rgb(255 138 76 / 18%), rgb(255 138 76 / 5%));
+  }
+
+  .askBtn[data-tone="mint"] {
+    background: linear-gradient(160deg, rgb(34 197 94 / 17%), rgb(34 197 94 / 5%));
+  }
+
+  .askBtn[data-tone="lilac"] {
+    background: linear-gradient(160deg, rgb(124 104 238 / 22%), rgb(124 104 238 / 7%));
+  }
+
+  .askBtn[data-tone="sun"] {
+    background: linear-gradient(160deg, rgb(250 204 21 / 15%), rgb(250 204 21 / 4%));
+  }
+
+  .askEmoji {
+    background: rgb(255 255 255 / 10%);
+  }
+
   .statTrack {
     background: rgb(255 255 255 / 10%);
   }
@@ -707,6 +902,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .askBtn,
   .pillBtn,
   .ghostBtn,
   .textBtn,

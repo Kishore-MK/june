@@ -2,12 +2,14 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { IgLogo, XLogo } from "@/site/CardMock";
+import { CopyPrompt } from "@/site/dashboard/CopyPrompt";
 import {
   type DashboardData,
   type IdeaRow,
   type IdeaStatus,
   loadDashboard,
 } from "@/site/dashboard/data";
+import { ASK_JUNE, claudeAppLink, claudeChatLink, FIRST_PROMPT } from "@/site/dashboard/prompts";
 import { readSession, SESSION_COOKIE } from "@/site/dashboard/session";
 import s from "@/site/dashboard.module.css";
 import { siteLinks } from "@/site/install";
@@ -19,7 +21,7 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-const CLAUDE_NEW_CHAT = "https://claude.ai/new";
+const TODAY_PROMPT = ASK_JUNE[0]?.prompt ?? FIRST_PROMPT;
 const MONID_KEYS = "https://monid.ai";
 
 const ERRORS: Record<string, string> = {
@@ -27,7 +29,14 @@ const ERRORS: Record<string, string> = {
   unknown: "June doesn’t know this key yet. Add June to Claude first, then come back.",
   slow: "Too many tries. Wait a minute and try again.",
   expired: "That form expired. Try again.",
+  revoked: "Monid says this key no longer works. Made a new one? Reconnect June in Claude with it.",
+  monid: "We couldn’t reach Monid just now. Try again in a moment.",
 };
+
+/** Only our own codes: `?error=__proto__` must not reach the page as an object. */
+function errorText(code: string | undefined): string | undefined {
+  return code && Object.hasOwn(ERRORS, code) ? ERRORS[code] : undefined;
+}
 
 type Search = Promise<Record<string, string | string[] | undefined>>;
 
@@ -36,7 +45,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Se
   const one = (k: string) => (typeof params[k] === "string" ? (params[k] as string) : undefined);
   const creatorId = readSession((await cookies()).get(SESSION_COOKIE)?.value);
   const data = creatorId ? await loadDashboard(creatorId) : null;
-  if (!data) return <SignIn error={ERRORS[one("error") ?? ""]} />;
+  if (!data) return <SignIn error={errorText(one("error"))} />;
   return <Dashboard data={data} done={one("done")} />;
 }
 
@@ -84,17 +93,14 @@ function SignIn({ error }: { error?: string }) {
             </button>
           </form>
           <p className={s.signNote}>
-            New to June?{" "}
-            <a href={links.installLink} target="_blank" rel="noopener">
-              Add June to Claude
-            </a>
-            . Lost your key?{" "}
+            Lost your key?{" "}
             <a href={MONID_KEYS} target="_blank" rel="noopener">
               Find it on Monid
             </a>
             .
           </p>
         </div>
+        <SetupSteps installLink={links.installLink} title="New to June? Three steps." signIn />
       </main>
     </div>
   );
@@ -109,8 +115,13 @@ function TopBar({ signedIn = false }: { signedIn?: boolean }) {
       </Link>
       {signedIn ? (
         <div className={s.topActions}>
-          <a className={s.ghostBtn} href={CLAUDE_NEW_CHAT} target="_blank" rel="noopener">
-            Open Claude
+          <a
+            className={s.ghostBtn}
+            href={claudeChatLink(TODAY_PROMPT)}
+            target="_blank"
+            rel="noopener"
+          >
+            Ask June in Claude
           </a>
           <form method="post" action="/dashboard/sign-out">
             <button type="submit" className={s.textBtn}>
@@ -146,6 +157,12 @@ function Dashboard({ data, done }: { data: DashboardData; done?: string }) {
           </h1>
           <p className={s.helloSub}>Every idea June gave you, what you posted, and how it did.</p>
         </section>
+
+        {data.claude.connected ? (
+          <AskJuneRow />
+        ) : (
+          <SetupSteps installLink={siteLinks().installLink} title="Reconnect June to Claude" />
+        )}
 
         <ul className={s.stats} aria-label="Your numbers">
           <Stat tone="lilac" icon="💡" value={totals.ideas} label="ideas from June" />
@@ -205,6 +222,95 @@ function Dashboard({ data, done }: { data: DashboardData; done?: string }) {
   );
 }
 
+function AskJuneRow() {
+  return (
+    <section className={s.ask} aria-labelledby="ask-h">
+      <div className={s.askHead}>
+        <h2 id="ask-h" className={s.panelTitle}>
+          Ask June
+        </h2>
+        <span className={s.panelMeta}>Opens your Claude with this typed in. You press send.</span>
+      </div>
+      <ul className={s.askList}>
+        {ASK_JUNE.map((a) => (
+          <li key={a.id}>
+            <a
+              className={s.askBtn}
+              data-tone={a.tone}
+              href={claudeChatLink(a.prompt)}
+              target="_blank"
+              rel="noopener"
+            >
+              <span className={s.askEmoji} aria-hidden="true">
+                {a.emoji}
+              </span>
+              <span className={s.askLabel}>{a.label}</span>
+              <span className={s.askArrow} aria-hidden="true">
+                ↗
+              </span>
+            </a>
+          </li>
+        ))}
+      </ul>
+      <p className={s.askNote}>
+        Make sure June is on in Claude’s + menu. Use the Claude desktop app?{" "}
+        <a href={claudeAppLink(TODAY_PROMPT)}>Open it there</a>.
+      </p>
+    </section>
+  );
+}
+
+function SetupSteps({
+  installLink,
+  title,
+  signIn = false,
+}: {
+  installLink: string;
+  title: string;
+  signIn?: boolean;
+}) {
+  return (
+    <section className={s.setup} aria-label={title}>
+      <h2 className={s.panelTitle}>{title}</h2>
+      <ol className={s.steps}>
+        <li className={s.step}>
+          <span className={s.stepNum}>1</span>
+          <span className={s.stepBody}>
+            <strong>Add June to Claude.</strong> Paste your Monid key once.
+          </span>
+          <a className={s.stepBtn} href={installLink} target="_blank" rel="noopener">
+            Add June
+          </a>
+        </li>
+        <li className={s.step}>
+          <span className={s.stepNum}>2</span>
+          <span className={s.stepBody}>
+            <strong>Say hi to June.</strong> “{FIRST_PROMPT}”
+          </span>
+          <span className={s.stepActions}>
+            <a
+              className={s.stepBtn}
+              href={claudeChatLink(FIRST_PROMPT)}
+              target="_blank"
+              rel="noopener"
+            >
+              Open Claude
+            </a>
+            <CopyPrompt text={FIRST_PROMPT} className={s.copyBtn} />
+          </span>
+        </li>
+        <li className={s.step}>
+          <span className={s.stepNum}>3</span>
+          <span className={s.stepBody}>
+            <strong>{signIn ? "Come back and sign in." : "Come back here."}</strong> Everything June
+            makes with you shows up on this page.
+          </span>
+        </li>
+      </ol>
+    </section>
+  );
+}
+
 function Stat(props: {
   tone: "lilac" | "mint" | "peach" | "sun";
   icon: string;
@@ -251,7 +357,9 @@ function Idea({ idea }: { idea: IdeaRow }) {
           {STATUS_LABEL[idea.status]}
         </span>
       </div>
-      <p className={s.ideaText}>{r?.platform === "instagram" ? idea.igCaption : idea.xText}</p>
+      <p className={s.ideaText}>
+        {(r?.platform === "instagram" ? idea.igCaption : idea.xText).replace(/\n{2,}/g, "\n")}
+      </p>
       <div className={s.ideaFoot}>
         <span className={s.trend}>
           <span aria-hidden="true">🔥</span> {idea.trend}
@@ -286,8 +394,8 @@ function EmptyIdeas() {
         Nothing yet. Ask Claude this, and every idea June gives you shows up here, with what you
         posted and how it did.
       </p>
-      <a className={s.pillBtn} href={CLAUDE_NEW_CHAT} target="_blank" rel="noopener">
-        Open Claude
+      <a className={s.pillBtn} href={claudeChatLink(TODAY_PROMPT)} target="_blank" rel="noopener">
+        Ask June in Claude
       </a>
     </div>
   );

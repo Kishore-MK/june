@@ -6,7 +6,6 @@ import { upsertCreator } from "@/auth/creators";
 import { sha256Hex } from "@/auth/crypto";
 import { db, schema } from "@/db/client";
 import { POST as disconnectPOST } from "../../../app/dashboard/disconnect/route";
-import { POST as signInPOST } from "../../../app/dashboard/sign-in/route";
 import { POST as signOutPOST } from "../../../app/dashboard/sign-out/route";
 import { loadDashboard } from "./data";
 import {
@@ -17,6 +16,7 @@ import {
   SESSION_TTL_S,
   sessionFromRequest,
 } from "./session";
+import { createSignInHandler } from "./sign-in";
 
 const hasDb = Boolean(process.env.DATABASE_URL);
 const ID = "3f2b8c1e-4d5a-4b6c-8d7e-9f0a1b2c3d4e";
@@ -72,6 +72,17 @@ describe.skipIf(!hasDb)("dashboard routes and data", () => {
     await db().$client.end({ timeout: 5 });
   });
 
+  // Monid's whoami is faked: keys containing "revoked" are refused, "slow" never answers.
+  const signInPOST = createSignInHandler({
+    timeoutMs: 50,
+    validateKey: async (k) =>
+      k.includes("slow")
+        ? new Promise(() => {})
+        : k.includes("revoked")
+          ? { ok: false, reason: "revoked" }
+          : { ok: true },
+  });
+
   function signIn(monidKey: string, origin = new URL(baseUrl()).origin) {
     return signInPOST(
       new Request(`${baseUrl()}/dashboard/sign-in`, {
@@ -109,6 +120,20 @@ describe.skipIf(!hasDb)("dashboard routes and data", () => {
       [await signIn(key, "https://evil.example"), "expired"],
     ] as const) {
       expect(res.status).toBe(303);
+      expect(res.headers.get("location")).toBe(`${baseUrl()}/dashboard?error=${error}`);
+      expect(res.headers.get("set-cookie")).toBeNull();
+    }
+  });
+
+  it("refuses a key Monid no longer accepts, and says when Monid is unreachable", async () => {
+    for (const [name, error] of [
+      ["revoked", "revoked"],
+      ["slow", "monid"],
+    ] as const) {
+      const k = `fake_dash_${name}_${randomUUID()}`;
+      const { id } = await upsertCreator({ monidApiKey: k });
+      created.push(id);
+      const res = await signIn(k);
       expect(res.headers.get("location")).toBe(`${baseUrl()}/dashboard?error=${error}`);
       expect(res.headers.get("set-cookie")).toBeNull();
     }
@@ -257,5 +282,20 @@ describe("server instructions", () => {
     const text = serverInstructions("https://june.example/dashboard");
     expect(text.startsWith(SERVER_INSTRUCTIONS)).toBe(true);
     expect(text).toContain("https://june.example/dashboard");
+  });
+});
+
+describe("ask June links", () => {
+  it("open the creator's own Claude with a June request typed in", async () => {
+    const { ASK_JUNE, FIRST_PROMPT, claudeAppLink, claudeChatLink } = await import("./prompts");
+    for (const a of [...ASK_JUNE.map((x) => x.prompt), FIRST_PROMPT]) {
+      // A link can't switch a connector on, so each request names June.
+      expect(a).toMatch(/\bJune\b/);
+      const url = new URL(claudeChatLink(a));
+      expect(url.origin + url.pathname).toBe("https://claude.ai/new");
+      expect(url.searchParams.get("q")).toBe(a);
+      expect(claudeChatLink(a).length).toBeLessThan(500);
+    }
+    expect(claudeAppLink("a & b #c")).toBe("claude://claude.ai/new?q=a%20%26%20b%20%23c");
   });
 });
