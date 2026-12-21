@@ -1,13 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <title>June</title>
-  <defs>
-    <linearGradient id="s" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#FFC25C"/>
-      <stop offset="1" stop-color="#E0531F"/>
-    </linearGradient>
-    <clipPath id="c"><rect width="64" height="43"/></clipPath>
-  </defs>
-  <rect width="64" height="64" rx="18" fill="#1F1A17"/>
-  <circle cx="32" cy="43" r="19" fill="url(#s)" clip-path="url(#c)"/>
-  <rect x="12" y="46" width="40" height="4" rx="2" fill="#FBF6EE"/>
+  <rect width="64" height="64" rx="18" fill="#0A0A0A"/>
+  <path d="M37 17v20.5a9 9 0 0 1-18 0" fill="none" stroke="#FFFFFF" stroke-width="7" stroke-linecap="round"/>
 </svg>
