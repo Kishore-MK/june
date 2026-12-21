@@ -7,6 +7,7 @@
 plans and creator-set frames, asked in the card, made on Higgsfield.
 
 **Architecture:** The shared contract is done on `feat/content-formats`:
+
 - `src/core/contracts.ts`: Format, VideoPlan, ImagePlan, frames, FormatState, FormatInput, ShowInput.ask,
   CardMeta.ask/format.
 - `src/formats/catalog.ts`: FORMAT_INFO, frameFor, formatsFor, fallbackPick, MAX_VIDEO_SECONDS.
@@ -58,11 +59,13 @@ Tasks 1, 2 and 4 each edit one marked region of `src/mcp/server.ts`.
 ### Task 1: june_show takes formats, plans and the picker
 
 **Files:**
+
 - Modify: `src/mcp/tools/show.ts`
 - Modify: `src/mcp/server.ts`: only the june_show `description` string and the `INSTRUCTIONS` constant
 - Test: `src/mcp/show.test.ts`
 
 **Interfaces:**
+
 - Consumes:
   - `FORMAT_INFO`, `frameFor`, `formatsFor`, `MAX_VIDEO_SECONDS` (catalog);
   - `readContentFormats`, `formatState`, `applyPick`, `currentPick` (state);
@@ -78,7 +81,7 @@ Tasks 1, 2 and 4 each edit one marked region of `src/mcp/server.ts`.
   - `CardMeta.ask` and `CardMeta.format` (`formatState`).
 
 - [ ] **Step 1: Write the failing tests** in `src/mcp/show.test.ts`. Each one asserts the message or the
-  stored row:
+      stored row:
   - `"X-only creator: a demo_video with a video plan is stored and shown"`: `draftIds.length === 1`; the row
     has `format "demo_video"` and `plan.video.frames.x` equal to `{aspect:"16:9", resolution:"720p"}`.
   - `"refuses a new idea without format"`: the message contains `"add format"`.
@@ -105,7 +108,7 @@ Tasks 1, 2 and 4 each edit one marked region of `src/mcp/server.ts`.
     `_meta.format.ask === true`.
   - `"ask refuses text for a creator without X"`.
 - [ ] **Step 2: Run them and confirm they fail.**
-  `JUNE_DB=june_t1 scripts/dc npx vitest run src/mcp/show.test.ts`. Expected: the new tests FAIL.
+      `JUNE_DB=june_t1 scripts/dc npx vitest run src/mcp/show.test.ts`. Expected: the new tests FAIL.
 - [ ] **Step 3: Implement in `show.ts`.**
   - Platforms: an idea is for X when it has `xText`, and for Instagram when it has `igCaption` or `reel`.
   - Legacy format mapping for card output:
@@ -127,11 +130,12 @@ Tasks 1, 2 and 4 each edit one marked region of `src/mcp/server.ts`.
     text uses `xText` only (X).
   - Never text by default. Never more than three sentences longer than today.
 - [ ] **Step 5: Run the check (Global Constraints) and confirm it passes.** Then commit
-  `feat(show): formats, plans, frames and the format picker in june_show`.
+      `feat(show): formats, plans, frames and the format picker in june_show`.
 
 ### Task 2: format state in june_today, the june_format tool, research memory
 
 **Files:**
+
 - Modify: `src/mcp/tools/today.ts`, `src/mcp/tools/next.ts`, and the june_research handler
   (`src/mcp/tools/research.ts` or `src/research/run.ts`, wherever it has the creator id and the references)
 - Create: `src/mcp/tools/format.ts`
@@ -140,6 +144,7 @@ Tasks 1, 2 and 4 each edit one marked region of `src/mcp/server.ts`.
 - Test: `src/mcp/today.test.ts`, `src/mcp/format.test.ts` (new), and the existing research test file
 
 **Interfaces:**
+
 - Consumes: everything in `src/formats/state.ts`, `FormatInput`, `TOOL_NAMES.format`, `VideoFrame`,
   `ImageFrame`, `FORMAT_INFO`.
 - Produces:
@@ -179,11 +184,12 @@ Tasks 1, 2 and 4 each edit one marked region of `src/mcp/server.ts`.
   - `juneFormat` validates the frame against `VideoFrame` or `ImageFrame` by
     `FORMAT_INFO[format].kind`, and writes `content_formats` (and the draft's `plan.<video|image>.frames`).
 - [ ] **Step 4: Run the check and confirm it passes.** Commit
-  `feat(formats): format state in june_today, june_format, research memory`.
+      `feat(formats): format state in june_today, june_format, research memory`.
 
 ### Task 3: the card: picker, plan views, frame chips, Make per platform
 
 **Files:**
+
 - Modify: `src/card/openui-lang.ts`, `ui/src/library.tsx`, `ui/src/meta.ts`, `ui/src/host-actions.ts`,
   `ui/src/App.tsx` (only if needed), `ui/src/prompt-options.ts`, `ui/src/styles.css`
 - Regenerate: `scripts/dc npx tsx ui/scripts/gen-openui.ts`
@@ -191,6 +197,7 @@ Tasks 1, 2 and 4 each edit one marked region of `src/mcp/server.ts`.
   `tests/visual/host/fixtures.ts`, `tests/visual/shoot.mjs`
 
 **Interfaces:**
+
 - Consumes:
   - `CardMeta.ask`, `CardMeta.format`, and `Draft.format/video/image/media`;
   - `FORMAT_INFO`, `formatsFor`, `frameFor`;
@@ -221,7 +228,7 @@ Tasks 1, 2 and 4 each edit one marked region of `src/mcp/server.ts`.
   - host-actions: `"pickMessage is one line ≤ 120 chars"`.
   - The existing june_ui_guide prompt test stays < 8,000.
 - [ ] **Step 2: Run them and confirm they fail.**
-  `JUNE_DB=june_t3 scripts/dc npx vitest run ui/src src/card`.
+      `JUNE_DB=june_t3 scripts/dc npx vitest run ui/src src/card`.
 - [ ] **Step 3: Implement.**
   - Picker tap: `callServerTool(june_format, {pick})`, then `sendMessage(pickMessage(format))`.
   - When `offerDefault` and the tapped format equals `lastPick`, show "Make <label> your default? Yes / Not
@@ -237,12 +244,13 @@ Tasks 1, 2 and 4 each edit one marked region of `src/mcp/server.ts`.
   - Add visual scenarios `picker`, `pickeroffer`, `demox`, `podcastboth`, `diagram`, `carousel`,
     `madeimages`, with stills at dark-720 and light-390.
 - [ ] **Step 4: Run the check, build the card (`scripts/dc npm run build:ui`), and shoot the new stills**
-  (`OUT=<dir> ONLY=<name> tests/visual/run.sh`). Look at each still before handing back. Commit
-  `feat(card): format picker, plan views, frame chips and Make per platform`.
+      (`OUT=<dir> ONLY=<name> tests/visual/run.sh`). Look at each still before handing back. Commit
+      `feat(card): format picker, plan views, frame chips and Make per platform`.
 
 ### Task 4: june_make: AI shots and images in each platform's frame
 
 **Files:**
+
 - Modify: `src/reels/higgsfield.ts`, `src/reels/tools.ts`
 - Modify: `src/mcp/server.ts`: only the Reel tool registrations
   - register `june_make` and `june_make_status` for the model and the card;
@@ -252,6 +260,7 @@ Tasks 1, 2 and 4 each edit one marked region of `src/mcp/server.ts`.
 - Test: `src/reels/reels.test.ts`
 
 **Interfaces:**
+
 - Consumes:
   - `MakeInput`, `MakeStatusInput`, `MakeJobOutput`, `MAKE_TOOL_NAMES`;
   - `Draft.plan` as stored by Task 1 (`{video: VideoPlan}` or `{image: ImagePlan}` with frames filled in);
@@ -277,7 +286,7 @@ Tasks 1, 2 and 4 each edit one marked region of `src/mcp/server.ts`.
   - `"june_make_reel alias still makes an old reel draft at 9:16"`.
   - `"needs_connect when Higgsfield isn't connected"`.
 - [ ] **Step 2: Run them and confirm they fail.**
-  `JUNE_DB=june_t4 scripts/dc npx vitest run src/reels`.
+      `JUNE_DB=june_t4 scripts/dc npx vitest run src/reels`.
 - [ ] **Step 3: Implement.**
   - In `higgsfield.ts`, add `HIGGSFIELD.imageTool = "generate_image"` and
     `HIGGSFIELD.imageModel = "nano_banana_pro"`.
@@ -289,7 +298,7 @@ Tasks 1, 2 and 4 each edit one marked region of `src/mcp/server.ts`.
   - These argument names come from third-party docs (R§7). Keep them in this one file; the lead verifies
     them live.
 - [ ] **Step 4: Run the check and confirm it passes.** Commit
-  `feat(make): june_make for AI shots and images in each platform's frame`.
+      `feat(make): june_make for AI shots and images in each platform's frame`.
 
 ### After the tasks (the lead)
 

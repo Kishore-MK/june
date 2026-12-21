@@ -104,15 +104,15 @@ tap is faster than typing, the same picker works on every visit, and it is the s
 
 These formats and their numbers come from the research. The "June makes" column is what Higgsfield produces.
 
-| Format | What it is | X frame | Instagram frame | Length | June makes |
-|---|---|---|---|---|---|
-| `demo_video` | Screen recording of the product doing one job, with the creator's voiceover; face optional | 16:9 · 1080p | 9:16 Reel recut (screen on top, face or captions below) | 45–100 s target; ≤ 140 s (free X) | AI B-roll or opener shots |
-| `podcast_clip` | A cut from a conversation: podcast, interview, two people talking | 16:9 · 1080p (both faces in frame) | 9:16, speakers stacked, or crop to whoever is talking | 20–90 s | AI B-roll cutaways (optional) |
-| `talking_video` | Creator to camera (A-roll) with B-roll matched to lines | 9:16 · 1080p | 9:16 · 1080p | 15–60 s target; ≤ 180 s | AI B-roll shots |
-| `ai_video` | Fully generated, stylized or metaphor | 16:9 or 9:16 | 9:16 | 5–30 s (1–4 clips of 4–15 s) | every shot |
-| `diagram` | One idea per image: a flow, an architecture, a before/after | 16:9 image(s), 1–4 | carousel, 4:5 | 1–4 images | the images (or the creator's screenshots) |
-| `carousel` | 3–10 slides that teach one thing | 4:5 or 1:1 (X carousel, up to 20) | 4:5 or 3:4 | 3–10 slides | the slides |
-| `text` | A single post | text | not offered | ≤ 280 chars | nothing |
+| Format          | What it is                                                                                 | X frame                            | Instagram frame                                         | Length                            | June makes                                |
+| --------------- | ------------------------------------------------------------------------------------------ | ---------------------------------- | ------------------------------------------------------- | --------------------------------- | ----------------------------------------- |
+| `demo_video`    | Screen recording of the product doing one job, with the creator's voiceover; face optional | 16:9 · 1080p                       | 9:16 Reel recut (screen on top, face or captions below) | 45–100 s target; ≤ 140 s (free X) | AI B-roll or opener shots                 |
+| `podcast_clip`  | A cut from a conversation: podcast, interview, two people talking                          | 16:9 · 1080p (both faces in frame) | 9:16, speakers stacked, or crop to whoever is talking   | 20–90 s                           | AI B-roll cutaways (optional)             |
+| `talking_video` | Creator to camera (A-roll) with B-roll matched to lines                                    | 9:16 · 1080p                       | 9:16 · 1080p                                            | 15–60 s target; ≤ 180 s           | AI B-roll shots                           |
+| `ai_video`      | Fully generated, stylized or metaphor                                                      | 16:9 or 9:16                       | 9:16                                                    | 5–30 s (1–4 clips of 4–15 s)      | every shot                                |
+| `diagram`       | One idea per image: a flow, an architecture, a before/after                                | 16:9 image(s), 1–4                 | carousel, 4:5                                           | 1–4 images                        | the images (or the creator's screenshots) |
+| `carousel`      | 3–10 slides that teach one thing                                                           | 4:5 or 1:1 (X carousel, up to 20)  | 4:5 or 3:4                                              | 3–10 slides                       | the slides                                |
+| `text`          | A single post                                                                              | text                               | not offered                                             | ≤ 280 chars                       | nothing                                   |
 
 These frames are **June's recommendation, not a lock** (see "Frames: the creator decides").
 
