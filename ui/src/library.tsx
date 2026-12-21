@@ -356,18 +356,17 @@ function PostCardView(props: {
   }, [state.killed]);
 
   const tweak = (how: TweakHow) => fire("Tweak", { draftId: props.draftId, how });
-  // The X logo already is the letter, so that tab shows the logo alone (named for screen readers).
-  const tabButton = (id: "x" | "ig", label: string, icon: ReactNode, showLabel = true) => (
+  // Both segments carry their name, so the chosen platform is never ambiguous.
+  const tabButton = (id: "x" | "ig", label: string, icon: ReactNode) => (
     <button
       type="button"
       role="tab"
       aria-selected={tab === id}
-      aria-label={showLabel ? undefined : label}
-      className={cx("jn-tab", tab === id && "is-on", !showLabel && "jn-tab--icon")}
+      className={cx("jn-tab", tab === id && "is-on")}
       onClick={() => setTab(id)}
     >
       {icon}
-      {showLabel && label}
+      {label}
     </button>
   );
 
@@ -380,9 +379,14 @@ function PostCardView(props: {
       data-draft-id={props.draftId}
     >
       <div className="jn-idea__top">
-        <div className="jn-tabs" role="tablist" aria-label="Platform">
-          {tabButton("x", "X", <XLogo width={15} height={15} />, false)}
-          {tabButton("ig", "Instagram", <InstagramLogo width={14} height={14} />)}
+        <div className="jn-switch">
+          <span className="jn-switch__label" aria-hidden>
+            Post to
+          </span>
+          <div className="jn-tabs" role="tablist" aria-label="Post to">
+            {tabButton("x", "X", <XLogo width={13} height={13} />)}
+            {tabButton("ig", "Instagram", <InstagramLogo width={16} height={16} />)}
+          </div>
         </div>
         <VibeView score={props.score} />
       </div>

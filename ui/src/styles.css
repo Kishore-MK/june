@@ -13,6 +13,7 @@
   --surface-2: #f7f7f7;
   --fill: #ebebeb;
   --line: #e3e3e3;
+  --seg-on: #ffffff;
   --ink: #0a0a0a;
   --ink-2: #3a3a3a;
   --muted: #6b6b6b;
@@ -36,6 +37,7 @@
   --surface-2: #1b1b1b;
   --fill: #232323;
   --line: #2a2a2a;
+  --seg-on: #3a3a3a;
   --ink: #f5f5f5;
   --ink-2: #d4d4d4;
   --muted: #9a9a9a;
@@ -52,6 +54,7 @@
     --surface-2: #1b1b1b;
     --fill: #232323;
     --line: #2a2a2a;
+    --seg-on: #3a3a3a;
     --ink: #f5f5f5;
     --ink-2: #d4d4d4;
     --muted: #9a9a9a;
@@ -389,27 +392,57 @@ h2 {
 
 .jn-idea__top {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  margin: 0 0 -4px -6px;
+  gap: 4px 12px;
+  margin: 0 0 -4px;
 }
 
-/* Platform switch: a small segmented control on a grey track, never black. */
-.jn-tabs {
+/* Platform switch: "Post to" + a segmented control. Both segments are labelled and equal width;
+   the chosen one is a raised white (dark: lighter grey) thumb on a grey track, never black. */
+.jn-switch {
   display: flex;
+  align-items: center;
+  gap: 10px;
   min-width: 0;
 }
 
-/* 44px tap target; the visible segment is drawn by ::before. */
+.jn-switch__label {
+  flex: none;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.jn-tabs {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  padding: 0 4px;
+}
+
+.jn-tabs::before {
+  content: "";
+  position: absolute;
+  inset: 3px 0;
+  z-index: -1;
+  border-radius: var(--radius-pill);
+  background: var(--fill);
+}
+
+/* 44px tap target; the visible thumb is drawn by ::before. */
 .jn-tab {
   position: relative;
   isolation: isolate;
   display: inline-flex;
+  flex: 1 1 0;
   align-items: center;
+  justify-content: center;
   gap: 6px;
+  min-width: 96px;
   min-height: 44px;
-  padding: 0 12px;
+  padding: 0 14px;
   border: 0;
   background: none;
   color: var(--muted);
@@ -420,20 +453,16 @@ h2 {
   transition: color 200ms var(--ease);
 }
 
-.jn-tab--icon {
-  justify-content: center;
-  min-width: 44px;
-  padding: 0 14px;
-}
-
 .jn-tab::before {
   content: "";
   position: absolute;
-  inset: 7px 1px;
+  inset: 7px 0;
   z-index: -1;
   border-radius: var(--radius-pill);
   background: transparent;
-  transition: background-color 200ms var(--ease);
+  transition:
+    background-color 200ms var(--ease),
+    box-shadow 200ms var(--ease);
 }
 
 .jn-tab.is-on {
@@ -442,12 +471,26 @@ h2 {
 }
 
 .jn-tab.is-on::before {
-  background: var(--fill);
+  background: var(--seg-on);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 1px 2px rgb(0 0 0 / 10%);
 }
 
 @media (hover: hover) {
   .jn-tab:not(.is-on):hover {
     color: var(--ink);
+  }
+}
+
+@media (max-width: 380px) {
+  .jn-switch__label {
+    display: none;
+  }
+
+  .jn-tab {
+    min-width: 0;
+    padding: 0 12px;
   }
 }
 
