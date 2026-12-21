@@ -42,7 +42,7 @@ h1{margin:0;font-size:32px;line-height:1.08;font-weight:600;letter-spacing:-.04e
 .via svg{flex:none;width:20px;height:20px;color:var(--ink)}
 .via b{color:var(--ink);font-weight:600;word-break:break-word}
 .warn{margin:12px 0 0;padding:12px 14px;border-radius:14px;border:1px solid var(--line);font-size:14px;line-height:1.4;color:var(--ink-2)}
-.alert{margin:20px 0 0;padding:12px 14px 12px 16px;border-radius:14px;background:var(--fill);border-left:3px solid var(--ink);font-size:14.5px;font-weight:600;line-height:1.4}
+.alert{margin:20px 0 0;padding:12px 16px;border-radius:14px;background:var(--fill);font-size:14.5px;font-weight:600;line-height:1.4}
 form{margin:0}
 .fields{display:grid;gap:16px;margin-top:24px}
 label,legend{display:block;margin:0 0 7px;padding:0;font-size:13px;font-weight:500;color:var(--muted)}
@@ -71,8 +71,9 @@ font:inherit;font-size:16px;font-weight:600;letter-spacing:-.01em;cursor:pointer
 .primary:focus-visible,.linkbtn:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
 .who{display:flex;align-items:center;gap:14px;margin:22px 0 0;padding:16px;border-radius:20px;border:1px solid var(--line)}
 .avatar{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--fill);font-weight:600;font-size:17px}
-.who b{display:block;font-weight:600;line-height:1.3;word-break:break-word}
-.who span{display:block;color:var(--muted);font-size:14px;word-break:break-all}
+.id{min-width:0}
+.id b{display:block;font-weight:600;line-height:1.3;word-break:break-word}
+.id small{display:block;color:var(--muted);font-size:14px;word-break:break-all}
 .switch{margin:18px 0 0;text-align:center;font-size:14px;color:var(--muted)}
 .linkbtn{display:inline;padding:0;margin:0;border:0;background:none;font:inherit;font-weight:600;color:var(--ink);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
 details{margin:8px 2px 0}
@@ -304,7 +305,7 @@ export function renderContinue(v: AppView, account: { name: string; username: st
   const card = `<h1>Connect June to ${esc(appName(v))}</h1>
 <p class="lede">${esc(appName(v))} will see your June ideas and history. It can't post for you.</p>
 ${via(v)}
-<div class="who"><span class="avatar" aria-hidden="true">${esc(initial)}</span><span><b>${esc(account.name)}</b><span>@${esc(account.username)}</span></span></div>
+<div class="who"><span class="avatar" aria-hidden="true">${esc(initial)}</span><span class="id"><b>${esc(account.name)}</b><small>@${esc(account.username)}</small></span></div>
 <form method="post" action="/authorize">
 ${hidden(v, "allow")}
 <button class="primary" type="submit">Continue as ${esc(account.name)}</button>

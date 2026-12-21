@@ -24,8 +24,8 @@ export const signInLimits = {
   perIp: createRateLimiter({ capacity: 10, refillPerSecond: 1 / 60 }),
   perUser: createRateLimiter({ capacity: 5, refillPerSecond: 1 / 120 }),
   global: createRateLimiter({ capacity: 100, refillPerSecond: 1 }),
-  /** Sign-ups: 5 per IP, one more every 10 minutes. */
-  signUpPerIp: createRateLimiter({ capacity: 5, refillPerSecond: 1 / 600 }),
+  /** Sign-ups: 10 per IP, one more every 2 minutes (shared Wi-Fi still works). */
+  signUpPerIp: createRateLimiter({ capacity: 10, refillPerSecond: 1 / 120 }),
   reset() {
     this.perIp.reset();
     this.perUser.reset();
