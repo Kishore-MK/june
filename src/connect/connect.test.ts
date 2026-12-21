@@ -135,6 +135,9 @@ describe.skipIf(!hasDb)("connections (mocked OAuth servers)", () => {
     expect(url.searchParams.get("code_challenge_method")).toBe("S256");
     expect(url.searchParams.get("resource")).toBe("https://mcp.monid.ai/v1");
     expect(url.searchParams.get("scope")).toContain("offline_access");
+    // Without user:org:read the token has no workspace and Monid answers every call with 401
+    // "Re-authorize to select a workspace."
+    expect(url.searchParams.get("scope")?.split(" ")).toContain("user:org:read");
     const state = url.searchParams.get("state") ?? "";
     expect(state.length).toBeGreaterThan(20);
 
@@ -169,6 +172,28 @@ describe.skipIf(!hasDb)("connections (mocked OAuth servers)", () => {
     expect(await listConnections(creator.id)).toMatchObject([
       { provider: "monid", accountLabel: "creator@example.com" },
     ]);
+  });
+
+  it("Monid: registers again when the stored registration lacks a scope June now asks for", async () => {
+    const creator = await makeCreator(db);
+    const redirectUri = `${BASE}/connect/monid/callback`;
+    await db.delete(mcpClients).where(eq(mcpClients.redirectUri, redirectUri));
+    await db.insert(mcpClients).values({
+      provider: "monid",
+      redirectUri,
+      clientId: "old-client",
+      metadata: { scope: "email offline_access openid profile" },
+    });
+    const oauth = fakeOAuth();
+    const url = await startConnect(creator.id, "monid", "/dashboard", {
+      db,
+      fetch: oauth.fetch,
+      base: BASE,
+    });
+    expect(oauth.calls.filter((c) => c.url === `${AS}/register`)).toHaveLength(1);
+    expect(url.searchParams.get("client_id")).toBe("dcr-client-1");
+    const rows = await db.select().from(mcpClients).where(eq(mcpClients.redirectUri, redirectUri));
+    expect(rows.map((r) => r.clientId)).toEqual(["dcr-client-1"]);
   });
 
   it("Higgsfield: uses CIMD (client_id = June's metadata URL), no registration", async () => {

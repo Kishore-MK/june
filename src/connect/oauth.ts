@@ -38,7 +38,11 @@ export const PROVIDERS: Record<
 > = {
   monid: {
     serverUrl: "https://mcp.monid.ai/v1",
-    scope: "openid profile email offline_access",
+    // user:org:read makes Clerk's consent screen ask for a workspace and put it in the token's
+    // org_id claim (clerk.com/docs/guides/configure/auth-strategies/oauth/how-clerk-implements-oauth).
+    // Without it Monid's MCP answers every call with 401 "Re-authorize to select a workspace."
+    // It is in the PRM's scopes_supported, which spec-following MCP clients request in full.
+    scope: "openid profile email offline_access user:org:read",
     name: "Monid",
   },
   higgsfield: {
@@ -118,7 +122,7 @@ async function clientInfo(
     .from(mcpClients)
     .where(and(eq(mcpClients.provider, provider), eq(mcpClients.redirectUri, redirectUri)))
     .limit(1);
-  if (row) {
+  if (row && coversScope(row.metadata.scope, PROVIDERS[provider].scope)) {
     return {
       client_id: row.clientId,
       ...(row.clientSecretEnc ? { client_secret: decryptSecret(row.clientSecretEnc) } : {}),
@@ -141,8 +145,25 @@ async function clientInfo(
       clientSecretEnc: client_secret ? encryptSecret(client_secret) : null,
       metadata: rest as Record<string, unknown>,
     })
-    .onConflictDoNothing();
+    .onConflictDoUpdate({
+      target: [mcpClients.provider, mcpClients.redirectUri],
+      set: {
+        clientId: registered.client_id,
+        clientSecretEnc: client_secret ? encryptSecret(client_secret) : null,
+        metadata: rest as Record<string, unknown>,
+      },
+    });
   return { client_id: registered.client_id, ...(client_secret ? { client_secret } : {}) };
+}
+
+/**
+ * True when a stored registration may ask for every scope June requests. A registration without a
+ * scope field places no limit; one made before June asked for a new scope is replaced.
+ */
+function coversScope(registered: unknown, wanted: string): boolean {
+  if (typeof registered !== "string") return true;
+  const have = new Set(registered.split(" "));
+  return wanted.split(" ").every((s) => have.has(s));
 }
 
 function hashState(state: string): string {
