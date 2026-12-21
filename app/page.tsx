@@ -4,45 +4,30 @@ import { CardMock } from "@/site/CardMock";
 import { CopyLine } from "@/site/CopyLine";
 import { siteLinks } from "@/site/install";
 import s from "@/site/landing.module.css";
-import { AskArt, ConnectArt, ControlArt, LearnArt, PostArt, TrendArt } from "@/site/Showcase";
-import { SunMark } from "@/site/SunMark";
+import {
+  ArrowRight,
+  ChatIcon,
+  CheckIcon,
+  DashboardMock,
+  LockIcon,
+  NoPostIcon,
+} from "@/site/Showcase";
 
-const STEPS = [
+const TRUST = [
   {
-    art: <ConnectArt />,
-    tone: "peach",
-    title: "Add June to Claude",
-    note: "Tap the button, paste your Monid key once.",
+    icon: <NoPostIcon />,
+    title: "June never posts for you.",
+    note: "You pick the idea and you tap post. June has no way to post on its own.",
   },
   {
-    art: <AskArt />,
-    tone: "lilac",
-    title: "Ask like you\u2019d text a friend",
-    note: "No prompts to learn, no dashboard.",
+    icon: <LockIcon />,
+    title: "Never asks for your passwords.",
+    note: "Not for X, not for Instagram. June only reads public posts.",
   },
   {
-    art: <PostArt />,
-    tone: "mint",
-    title: "Pick one. Tap post.",
-    note: "X opens with it ready. You hit send.",
-  },
-] as const;
-
-const PERKS = [
-  {
-    art: <TrendArt />,
-    title: "Rides what\u2019s trending",
-    note: "Live from X and Instagram in your niche, through Monid.",
-  },
-  {
-    art: <LearnArt />,
-    title: "Learns what works for you",
-    note: "From your real likes and replies, not guesses.",
-  },
-  {
-    art: <ControlArt />,
-    title: "You post. June never does.",
-    note: "No passwords. Your key is encrypted.",
+    icon: <ChatIcon />,
+    title: "Runs on the Claude you already pay for.",
+    note: "No new app to learn. June is one more thing your Claude can do.",
   },
 ];
 
@@ -53,93 +38,177 @@ export default async function Home() {
 
   return (
     <div className={s.page}>
-      <header className={s.nav}>
+      <header className={`${s.wrap} ${s.nav}`}>
         <Link href="/" className={s.brand}>
-          <SunMark size={32} />
           June
         </Link>
-        <Link href="/dashboard" className={s.navLink}>
-          Your dashboard
-        </Link>
+        <nav className={s.navLinks} aria-label="Account">
+          <Link href="/signin" className={s.navLink}>
+            Sign in
+          </Link>
+          <Link href="/signup" className={`${s.btn} ${s.btnPrimary} ${s.btnSm}`}>
+            <span className={s.wide}>Create your account</span>
+            <span className={s.narrow}>Sign up</span>
+          </Link>
+        </nav>
       </header>
 
       <main>
-        <section className={s.hero}>
-          <p className={s.hello}>👋 For creators on X and Instagram</p>
+        <section className={`${s.wrap} ${s.hero}`}>
           <h1 className={s.title}>
-            Your posting <em className={s.accent}>buddy</em>, inside Claude.
+            <span>Know what to post.</span> <span className={s.titleSoft}>Every day.</span>
           </h1>
-          <p className={s.sub}>
-            3 ready-to-post ideas for X and Instagram every day, in your voice.
-          </p>
+          <div className={s.heroFoot}>
+            <p className={s.sub}>
+              Ask June in Claude and get three ideas for X and Instagram, written in your voice. You
+              post the one you like.
+            </p>
+            <div className={s.ctas}>
+              <Link href="/signup" className={`${s.btn} ${s.btnPrimary} ${s.btnLg}`}>
+                Create your account
+              </Link>
+              <a href="#how" className={`${s.btn} ${s.btnSecondary} ${s.btnLg}`}>
+                See how it works
+              </a>
+            </div>
+          </div>
 
-          <a className={s.install} href={links.installLink} target="_blank" rel="noopener">
-            <span className={s.installIcon} aria-hidden="true">
-              <SunMark size={30} />
-            </span>
-            Add June to Claude
-          </a>
-          <p className={s.ctaNote}>Takes about a minute.</p>
-
-          <div className={s.paste}>
-            <p className={s.pasteLabel}>or paste this into Claude</p>
-            <CopyLine text={links.setupSentence} />
+          <div className={s.stage}>
+            <CardMock />
           </div>
         </section>
 
-        <section className={s.section} aria-labelledby="how">
-          <h2 id="how" className={s.h2}>
-            How it works
-            <span className={s.h2Soft}>Three taps. That&rsquo;s the whole app.</span>
-          </h2>
-          <ol className={s.tiles}>
-            {STEPS.map((step, i) => (
-              <li key={step.title} className={s.tile}>
-                <div className={s.tileArt} data-tone={step.tone}>
-                  {step.art}
-                </div>
-                <p className={s.tileStep}>0{i + 1}</p>
-                <h3 className={s.tileTitle}>{step.title}</h3>
-                <p className={s.tileNote}>{step.note}</p>
+        <section className={s.band} id="how" aria-labelledby="how-title">
+          <div className={s.wrap}>
+            <div className={s.bandHead}>
+              <h2 id="how-title" className={s.h2}>
+                How it works
+              </h2>
+              <p className={s.bandSub}>Three steps, about two minutes. You only do it once.</p>
+            </div>
+
+            <ol className={s.steps}>
+              <li className={s.step}>
+                <span className={s.stepNum} aria-hidden="true">
+                  1
+                </span>
+                <h3 className={s.stepTitle}>Create your account</h3>
+                <p className={s.stepNote}>
+                  Your name, a username and a password. That&rsquo;s all.
+                </p>
+                <Link href="/signup" className={s.bandLink}>
+                  Create your account <ArrowRight />
+                </Link>
               </li>
-            ))}
-          </ol>
+              <li className={s.step}>
+                <span className={s.stepNum} aria-hidden="true">
+                  2
+                </span>
+                <h3 className={s.stepTitle}>Add June to Claude</h3>
+                <p className={s.stepNote}>
+                  One tap opens Claude with June filled in. Sign in with your June account.
+                </p>
+                <a
+                  className={`${s.btn} ${s.btnOnBand}`}
+                  href={links.installLink}
+                  target="_blank"
+                  rel="noopener"
+                >
+                  Add June to Claude
+                </a>
+                <p className={s.pasteLabel}>Or paste this link in Claude&rsquo;s connectors:</p>
+                <CopyLine text={links.connectorUrl} />
+              </li>
+              <li className={s.step}>
+                <span className={s.stepNum} aria-hidden="true">
+                  3
+                </span>
+                <h3 className={s.stepTitle}>Ask June</h3>
+                <p className={s.stepNote}>
+                  &ldquo;June, what should I post today?&rdquo; Pick an idea, post it yourself. June
+                  sees how it did and gets better each time.
+                </p>
+              </li>
+            </ol>
+          </div>
         </section>
 
-        <section className={s.section} aria-labelledby="see">
-          <h2 id="see" className={s.h2}>
-            One card, three ideas.
-            <span className={s.h2Soft}>Right inside your Claude chat.</span>
-          </h2>
-          <div className={s.bento}>
-            <div className={`${s.tile} ${s.tileHero}`}>
-              <div className={s.tileArt} data-tone="sun">
-                <CardMock />
-              </div>
-              <h3 className={s.tileTitle}>Ready to post, in your voice</h3>
-              <p className={s.tileNote}>Swipe through, tweak with one tap, or skip.</p>
+        <section className={s.dash} aria-labelledby="dash-title">
+          <div className={`${s.wrap} ${s.dashGrid}`}>
+            <div className={s.dashText}>
+              <h2 id="dash-title" className={s.h2}>
+                See every idea and what it earned.
+              </h2>
+              <p className={s.lede}>
+                Your dashboard keeps every idea June gave you, what you posted, and the likes and
+                replies it got.
+              </p>
+              <ul className={s.points}>
+                <li>
+                  <CheckIcon /> Every idea, posted or skipped
+                </li>
+                <li>
+                  <CheckIcon /> Real likes and replies from X and Instagram
+                </li>
+                <li>
+                  <CheckIcon /> What June learned about your audience
+                </li>
+              </ul>
+              <Link href="/dashboard" className={s.textLink}>
+                Open your dashboard <ArrowRight />
+              </Link>
             </div>
-            {PERKS.map((perk) => (
-              <div key={perk.title} className={`${s.tile} ${s.tileSide}`}>
-                <div className={s.tileArt} data-tone="plain">
-                  {perk.art}
-                </div>
-                <h3 className={s.tileTitle}>{perk.title}</h3>
-                <p className={s.tileNote}>{perk.note}</p>
-              </div>
+            <div className={s.dashArt}>
+              <DashboardMock />
+            </div>
+          </div>
+        </section>
+
+        <section className={`${s.wrap} ${s.trust}`} aria-labelledby="trust-title">
+          <h2 id="trust-title" className={s.h2}>
+            You stay in charge.
+          </h2>
+          <ul className={s.trustRow}>
+            {TRUST.map((t) => (
+              <li key={t.title} className={s.trustItem}>
+                {t.icon}
+                <h3 className={s.trustTitle}>{t.title}</h3>
+                <p className={s.trustNote}>{t.note}</p>
+              </li>
             ))}
+          </ul>
+        </section>
+
+        <section className={s.wrap} aria-labelledby="start-title">
+          <div className={s.final}>
+            <h2 id="start-title" className={s.finalTitle}>
+              Your next post is one question away.
+            </h2>
+            <div className={s.ctas}>
+              <Link href="/signup" className={`${s.btn} ${s.btnPrimary} ${s.btnLg}`}>
+                Create your account
+              </Link>
+              <Link href="/signin" className={`${s.btn} ${s.btnSecondary} ${s.btnLg}`}>
+                Sign in
+              </Link>
+            </div>
           </div>
         </section>
       </main>
 
-      <footer className={s.footer}>
-        <span className={s.footerBrand}>
-          <SunMark size={20} />
+      <footer className={`${s.wrap} ${s.footer}`}>
+        <p className={s.giant} aria-hidden="true">
           June
-        </span>
-        <Link href="/dashboard">Dashboard</Link>
-        <Link href="/privacy">Privacy</Link>
-        <span className={s.footerNote}>Built for Burn The Chat with OpenUI and Monid</span>
+        </p>
+        <div className={s.footRow}>
+          <span className={s.footNote}>Built for Burn The Chat with OpenUI and Monid.</span>
+          <nav className={s.footLinks} aria-label="Footer">
+            <Link href="/dashboard">Dashboard</Link>
+            <Link href="/signin">Sign in</Link>
+            <Link href="/privacy">Privacy</Link>
+            <a href="/llms.txt">llms.txt</a>
+          </nav>
+        </div>
       </footer>
     </div>
   );
