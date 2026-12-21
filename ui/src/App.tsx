@@ -50,7 +50,7 @@ function errorText(errors: OpenUIError[]): string {
 
 export function JuneCard({ app, store, onAction }: JuneCardProps) {
   const state = useViewState(store);
-  const { phase, meta, ideas, rules, host } = state;
+  const { phase, meta, ideas, rules, host, profile } = state;
   const [failedCode, setFailedCode] = useState<string | null>(null);
   const reported = useRef("");
 
@@ -66,11 +66,12 @@ export function JuneCard({ app, store, onAction }: JuneCardProps) {
       idea: (id) => ideas[resolveDraft(meta, id)?.draft?.id ?? id] ?? {},
       draft: (id) => resolveDraft(meta, id)?.draft ?? null,
       rule: (key) => rules[key] ?? "idle",
+      profile,
       preview: phase === "preview",
       creator: meta?.creator ?? NO_CREATOR,
       cleared: allCleared,
     }),
-    [meta, ideas, rules, phase, allCleared],
+    [meta, ideas, rules, phase, allCleared, profile],
   );
 
   const toolProvider = useMemo<McpClientLike>(

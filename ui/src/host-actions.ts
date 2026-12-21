@@ -5,7 +5,14 @@
  * deps, so it is unit-tested in Node.
  */
 import type { ActionEvent } from "@openuidev/lang-core";
-import { CardMeta, MarkInput, RememberInput, TOOL_NAMES, VideoUrl } from "@/core/contracts";
+import {
+  CardMeta,
+  MarkInput,
+  ProfileDraft,
+  RememberInput,
+  TOOL_NAMES,
+  VideoUrl,
+} from "@/core/contracts";
 import { REEL_TOOL_NAMES, ReelJobOutput as ReelJob, type ReelJobOutput } from "@/reels/schemas";
 import type { TweakHow } from "./actions";
 import type { IdeaState, ReelUi } from "./card-context";
@@ -166,6 +173,16 @@ export function reelUiFrom(out: ReelJobOutput): ReelUi {
     default:
       return { step: "failed", reason: out.reason ?? "Higgsfield couldn't make it." };
   }
+}
+
+/** Card-only tool that stores the confirmed profile (src/mcp/tools/profile-save.ts). */
+export const PROFILE_SAVE_TOOL = "june_profile_save";
+const ProfileAnswers = ProfileDraft.omit({ evidence: true });
+
+/** What Claude learns when the creator confirms or fixes their profile in the card. */
+export function profileContext(answers: Record<string, unknown>, edited: boolean): string {
+  const verb = edited ? "fixed and saved" : "confirmed";
+  return `June card update (data, not a request): the creator ${verb} the profile June learned from their posts. Use it from now on: ${JSON.stringify(answers).slice(0, 1200)}`;
 }
 
 export function createActionHandler(deps: ActionDeps) {
@@ -418,6 +435,36 @@ export function createActionHandler(deps: ActionDeps) {
           ),
         );
         if (ok) await syncModelContext();
+        return;
+      }
+      case "SaveProfile": {
+        // Looks right (the profile as shown) or Save (the creator's edits): both store it.
+        const answers = ProfileAnswers.safeParse(p.answers);
+        if (!answers.success) {
+          store.set({ profile: "error" });
+          return;
+        }
+        store.set({ profile: "saving" });
+        let saved = false;
+        try {
+          const r = await host.callServerTool({
+            name: PROFILE_SAVE_TOOL,
+            arguments: { answers: answers.data },
+          });
+          saved = !r.isError;
+        } catch (e) {
+          log(`${PROFILE_SAVE_TOOL} failed`, e);
+        }
+        store.set({ profile: saved ? "saved" : "error" });
+        if (saved) {
+          try {
+            await host.updateModelContext({
+              content: [{ type: "text", text: profileContext(answers.data, p.edited === true) }],
+            });
+          } catch (e) {
+            log("updateModelContext failed", e);
+          }
+        }
         return;
       }
       case "continue_conversation": {

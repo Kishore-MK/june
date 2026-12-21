@@ -4,10 +4,10 @@
  * server uses, so the harness renders exactly what Claude would get.
  */
 import { draftsToOpenUI } from "@/card/openui-lang";
-import type { CardMeta, DraftInput, ReelPlan, ShowInput } from "@/core/contracts";
+import type { CardMeta, DraftInput, ProfileDraft, ReelPlan, ShowInput } from "@/core/contracts";
 
 export type Scenario =
-  "rule" | "norule" | "long" | "loading" | "waiting" | "error" | "reel" | "reeldone";
+  "rule" | "norule" | "long" | "loading" | "waiting" | "error" | "reel" | "reeldone" | "profile";
 
 const creator = { x: "mayabrews", instagram: "maya.brews" };
 
@@ -111,7 +111,24 @@ const ids = [
 
 const reelDrafts: DraftInput[] = drafts.map((d, i) => (i === 0 ? { ...d, reel: reelPlan } : d));
 
+/** What Claude filled from the creator's posts (first visit, profile not yet confirmed). */
+export const profileDraft: ProfileDraft = {
+  topics: "Home espresso, latte art and cafe reviews",
+  audience: "People getting into coffee at home",
+  goal: "grow",
+  cadence: { x: 7, instagram: 3 },
+  tone: ["warm", "funny"],
+  mainPlatform: "instagram",
+  evidence: {
+    topics: "14 of your last 20 posts are about espresso or latte art",
+    cadence: "About 6 posts a week on X and 3 Reels lately",
+    tone: "Your top posts are playful and personal",
+    mainPlatform: "Your Reels get 4x the replies of your X posts",
+  },
+};
+
 export function showInput(scenario: Scenario): ShowInput {
+  if (scenario === "profile") return { profile: profileDraft };
   const reel = scenario === "reel" || scenario === "reeldone";
   const list = scenario === "long" ? longDrafts : reel ? reelDrafts : drafts;
   return {
@@ -122,13 +139,18 @@ export function showInput(scenario: Scenario): ShowInput {
 
 export function cardMeta(scenario: Scenario): CardMeta {
   const input = showInput(scenario);
-  const withIds = input.drafts.map((d, i) => ({
+  const withIds = (input.drafts ?? []).map((d, i) => ({
     ...d,
     id: ids[i] ?? crypto.randomUUID(),
     status: "shown" as const,
     ...(scenario === "reeldone" && i === 0 ? { videoUrl: REEL_VIDEO_URL } : {}),
   }));
-  const meta = { drafts: withIds, ruleProposal: input.ruleProposal, creator };
+  const meta = {
+    drafts: withIds,
+    ruleProposal: input.ruleProposal,
+    creator,
+    ...(input.profile ? { profile: input.profile } : {}),
+  };
   return { ...meta, openui: draftsToOpenUI(meta) };
 }
 
@@ -148,7 +170,12 @@ export function showResult(scenario: Scenario) {
   const meta = cardMeta(scenario);
   return {
     content: [
-      { type: "text" as const, text: `Showing ${meta.drafts.length} ideas in the June card.` },
+      {
+        type: "text" as const,
+        text: meta.drafts.length
+          ? `Showing ${meta.drafts.length} ideas in the June card.`
+          : "Showing the June card.",
+      },
     ],
     structuredContent: {
       draftIds: meta.drafts.map((d) => d.id),

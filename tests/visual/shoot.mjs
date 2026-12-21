@@ -71,6 +71,7 @@ async function openCard({ theme, w, scenario = "rule", vars = "claude", tag, red
   const inner = page.frameLocator("#card").frameLocator("iframe");
   if (scenario === "error") await inner.locator(".jn-error").waitFor();
   else if (scenario === "waiting" || scenario === "loading") await sleep(600);
+  else if (scenario === "profile") await inner.locator(".jn-profile").first().waitFor();
   else await inner.locator(".jn-idea").first().waitFor();
   await settle(page);
   return { context, page, inner, consoleErrors, tag: tag ?? `${theme}-${w}` };
@@ -420,6 +421,79 @@ async function reelFlow(theme, w) {
   await done.context.close();
 }
 
+/** "What June learned about you": read, Looks right, Edit, Save. */
+async function profileFlow(theme, w) {
+  const card = await openCard({ theme, w, scenario: "profile" });
+  const { page, inner } = card;
+  const section = inner.locator("section.jn-profile");
+  check(
+    `${card.tag}: profile card titled "What June learned about you"`,
+    (await section.getByText("What June learned about you").count()) === 1,
+  );
+  check(
+    `${card.tag}: six profile rows`,
+    (await section.locator(".jn-prow").count()) === 6,
+    await section.locator(".jn-prow").count(),
+  );
+  check(
+    `${card.tag}: evidence shown under answers`,
+    (await section.getByText("14 of your last 20 posts").count()) === 1,
+  );
+  check(
+    `${card.tag}: one black element (Looks right)`,
+    (await inner.locator(".jn-btn--primary").count()) === 1,
+  );
+  await shot(card, "profile-01-read");
+  await inspect(card, `${card.tag} profile read`);
+
+  await section.getByRole("button", { name: "Edit" }).click();
+  await settle(page, 300);
+  await shot(card, "profile-02-edit");
+  await inspect(card, `${card.tag} profile edit`);
+  await section.getByRole("button", { name: "Nerdy" }).click();
+  await section.getByRole("button", { name: "Both" }).click();
+  await section.getByRole("button", { name: "Save" }).click();
+  await settle(page, 700);
+  const calls = (await entries(page, "tools/call")).filter(
+    (e) => e.detail?.name === "june_profile_save",
+  );
+  const sent = calls[0]?.detail?.arguments?.answers;
+  check(
+    `${card.tag}: Save calls june_profile_save with the edits`,
+    calls.length === 1 && sent?.mainPlatform === "both" && sent?.tone?.includes("nerdy"),
+    sent,
+  );
+  check(
+    `${card.tag}: evidence drops on fields the creator changed`,
+    (await section.getByText("Your Reels get 4x").count()) === 0 &&
+      (await section.getByText("14 of your last 20 posts").count()) === 1,
+  );
+  check(
+    `${card.tag}: saved state`,
+    (await section.getByText("Saved. June will use this.").count()) === 1,
+  );
+  await shot(card, "profile-03-saved");
+  check(
+    `${card.tag} profile: no console errors or CSP violations`,
+    card.consoleErrors.length === 0,
+    card.consoleErrors,
+  );
+  await card.context.close();
+
+  const quick = await openCard({ theme, w, scenario: "profile" });
+  await quick.inner.getByRole("button", { name: "Looks right" }).click();
+  await settle(quick.page, 700);
+  const ok = (await entries(quick.page, "tools/call")).filter(
+    (e) => e.detail?.name === "june_profile_save",
+  );
+  check(
+    `${quick.tag}: Looks right saves the profile as shown`,
+    ok.length === 1 && ok[0]?.detail?.arguments?.answers?.mainPlatform === "instagram",
+    ok.map((e) => e.detail?.arguments),
+  );
+  await quick.context.close();
+}
+
 async function still(opts, name) {
   const card = await openCard(opts);
   await shot(card, name);
@@ -465,6 +539,9 @@ try {
   await reelFlow("light", 390);
   await reelFlow("dark", 390);
   await reelFlow("light", 720);
+  await profileFlow("light", 390);
+  await profileFlow("dark", 390);
+  await profileFlow("light", 720);
   await still({ theme: "light", w: 390, scenario: "norule" }, "norule");
   await still({ theme: "dark", w: 390, scenario: "long" }, "long");
   await still({ theme: "light", w: 720, scenario: "long" }, "long");

@@ -30,6 +30,7 @@ import { loadProfileRow, onboardingView, type ProfileRow, refreshProfileStats } 
 import { type CreatorRecord, fail, ok, RECONNECT, type ToolCtx, type ToolResult } from "../ctx";
 import { fitToday } from "./budget";
 import { buildNext } from "./next";
+import { isProfileConfirmed } from "./profile-save";
 import { activeRules, creatorHandles, decidedKeys, loadVoice } from "./queries";
 
 /** Drafts shown in the last 14 days are checked against fresh posts (plans/04). */
@@ -150,6 +151,7 @@ function notConnected(
       600,
     ),
     profile: profileBlock(s.profileRow, false),
+    profileConfirmed: isProfileConfirmed(s.profileRow?.onboarding),
   });
   return ok(out, JSON.stringify(out));
 }
@@ -398,6 +400,7 @@ export async function juneToday(ctx: ToolCtx, input: unknown): Promise<ToolResul
       hasOnboarding: onboardingView(profileRow?.onboarding) !== null,
     }),
     profile: profileBlock(profileRowNow, posts.length > 0),
+    profileConfirmed: isProfileConfirmed(profileRowNow?.onboarding),
   });
 
   // The model-facing text mirrors structuredContent: hosts differ in which of the two they show

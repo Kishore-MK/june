@@ -458,3 +458,34 @@ describe("Make this Reel (June makes it on the creator's Higgsfield account)", (
     expect(t.host.openLink).not.toHaveBeenCalled();
   });
 });
+
+describe("profile card", () => {
+  const ANSWERS = { topics: "AI agents", tone: ["nerdy"], mainPlatform: "x" };
+
+  it("Looks right / Save stores the answers with june_profile_save and tells Claude", async () => {
+    const t = setup();
+    await t.event("SaveProfile", { answers: ANSWERS, edited: true });
+    expect(t.host.callServerTool).toHaveBeenCalledWith({
+      name: "june_profile_save",
+      arguments: { answers: ANSWERS },
+    });
+    expect(t.store.get().profile).toBe("saved");
+    const calls = t.host.updateModelContext.mock.calls as unknown as [
+      { content: { text: string }[] },
+    ][];
+    const text = calls[0]?.[0].content[0]?.text ?? "";
+    expect(text).toContain("fixed and saved");
+    expect(text).toContain("AI agents");
+  });
+
+  it("shows an error when the tool fails or the answers are invalid", async () => {
+    const failing = setup({ toolError: true });
+    await failing.event("SaveProfile", { answers: ANSWERS });
+    expect(failing.store.get().profile).toBe("error");
+    expect(failing.host.updateModelContext).not.toHaveBeenCalled();
+    const bad = setup();
+    await bad.event("SaveProfile", { answers: { topics: "" } });
+    expect(bad.store.get().profile).toBe("error");
+    expect(bad.host.callServerTool).not.toHaveBeenCalled();
+  });
+});

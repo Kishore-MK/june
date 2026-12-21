@@ -31,6 +31,9 @@ export interface IdeaState {
 
 export type RuleState = "idle" | "saving" | "accepted" | "rejected" | "error";
 
+/** "What June learned about you": idle until Looks right or Save, then saving → saved | error. */
+export type ProfileState = "idle" | "saving" | "saved" | "error";
+
 export interface CardView {
   /** 1-based position of the idea on the card, or null when the draftId is unknown. */
   ideaNumber(draftId: string): number | null;
@@ -38,6 +41,7 @@ export interface CardView {
   /** The saved draft (server data: its Reel plan and finished video link), or null. */
   draft(draftId: string): Draft | null;
   rule(observationKey: string): RuleState;
+  profile: ProfileState;
   /** True while the card is a preview (tool input still streaming): actions are disabled. */
   preview: boolean;
   /** The creator's handles, for the post preview (avatar initial and @handle). */
@@ -51,6 +55,7 @@ export const idleCardView: CardView = {
   idea: () => ({}),
   draft: () => null,
   rule: () => "idle",
+  profile: "idle",
   preview: false,
   creator: { x: null, instagram: null },
   cleared: false,

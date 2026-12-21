@@ -18,6 +18,8 @@ export interface CardContent {
   }>;
   ruleProposal?: { observationKey: string; text: string } | undefined;
   creator?: { x: string | null; instagram: string | null } | undefined;
+  /** What June learned about the creator (ProfileDraft); shown first as ProfileCard. */
+  profile?: Record<string, unknown> | undefined;
   /** True for the streaming preview: the header says June is still writing. */
   preview?: boolean;
 }
@@ -84,8 +86,17 @@ export function draftsToOpenUI(meta: CardContent): string {
   const ideas = meta.drafts.filter((d) => d.status !== "killed").slice(0, MAX_CARD_IDEAS);
   const children = ["header"];
   const title = meta.preview ? PREVIEW_TITLE : cardTitle(meta.creator);
-  const subtitle = meta.preview ? PREVIEW_SUBTITLE : cardSubtitle(ideas.length);
+  const subtitle = meta.preview
+    ? PREVIEW_SUBTITLE
+    : meta.profile && ideas.length === 0
+      ? "Here's what June learned from your posts"
+      : cardSubtitle(ideas.length);
   const lines: string[] = [`header = CardHeader(${olString(title)}, ${olString(subtitle)})`];
+
+  if (meta.profile) {
+    children.push("profile");
+    lines.push(`profile = ProfileCard(${olValue(meta.profile)})`);
+  }
 
   const rule = meta.ruleProposal;
   if (rule?.text.trim()) {
@@ -102,7 +113,7 @@ export function draftsToOpenUI(meta: CardContent): string {
     lines.push(`${name} = PostCard(${args.join(", ")})`);
   });
 
-  if (ideas.length === 0) {
+  if (ideas.length === 0 && !meta.profile) {
     children.push("empty");
     lines.push(
       `empty = Text(${olString("Ask June for fresh ideas whenever you're ready.")}, "muted")`,

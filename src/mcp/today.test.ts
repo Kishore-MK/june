@@ -490,6 +490,7 @@ describe("fitToday", () => {
       warnings: [],
       spentTodayUsd: 0,
       next: "Write 3 drafts.",
+      profileConfirmed: false,
     };
     expect(fitToday(small)).toBe(small);
   });

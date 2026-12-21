@@ -91,7 +91,7 @@ describe("registerJuneTools", () => {
     expect(() => registerJuneTools(server)).not.toThrow();
   });
 
-  it("lists 8 tools in a stable order with titles, schemas and annotations", async () => {
+  it("lists 9 tools in a stable order with titles, schemas and annotations", async () => {
     const client = await connect(offline);
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name)).toEqual([
@@ -103,6 +103,7 @@ describe("registerJuneTools", () => {
       "june_research",
       "june_make_reel",
       "june_reel_status",
+      "june_profile_save",
     ]);
     for (const t of tools) {
       expect(t.title, t.name).toBeTruthy();

@@ -31,7 +31,7 @@ export async function juneShow(ctx: ToolCtx, input: unknown): Promise<ToolResult
       describeIssues(
         parsed.error,
         "june_show",
-        "Send 1–3 drafts, each with xText (≤ 280 chars), igCaption (≤ 2200), trend, why (≤ 160) and an integer score 1–10, plus an optional reel { hook ≤ 120, shots: 1–6 × { prompt ≤ 400, seconds 2–15, onScreenText? ≤ 80 }, caption ≤ 2200, audio? ≤ 120 }, then call june_show again.",
+        "Send 1–3 drafts (or a profile, or both), each with xText (≤ 280 chars), igCaption (≤ 2200), trend, why (≤ 160) and an integer score 1–10, plus an optional reel { hook ≤ 120, shots: 1–6 × { prompt ≤ 400, seconds 2–15, onScreenText? ≤ 80 }, caption ≤ 2200, audio? ≤ 120 }, then call june_show again.",
       ),
     );
   }
@@ -43,29 +43,35 @@ export async function juneShow(ctx: ToolCtx, input: unknown): Promise<ToolResult
 
   // Store idempotently: insert what is new, then read back every row for these drafts. A draft
   // shown again with a Reel plan gains it; one shown again without keeps the plan it has.
-  const keyed = parsed.data.drafts.map((d) => ({ d, key: idemKey(creatorId, d) }));
+  // A profile-only card (profile, no drafts) stores nothing here.
+  const keyed = (parsed.data.drafts ?? []).map((d) => ({ d, key: idemKey(creatorId, d) }));
   const unique = [...new Map(keyed.map((k) => [k.key, k])).values()];
-  await db
-    .insert(drafts)
-    .values(
-      unique.map(({ d, key }) => ({ ...d, creatorId, status: "shown" as const, idemKey: key })),
-    )
-    .onConflictDoUpdate({
-      target: drafts.idemKey,
-      set: { reel: sql`coalesce(excluded.reel, ${drafts.reel})` },
-    });
-  const rows = await db
-    .select()
-    .from(drafts)
-    .where(
-      and(
-        eq(drafts.creatorId, creatorId),
-        inArray(
-          drafts.idemKey,
-          unique.map((u) => u.key),
-        ),
-      ),
-    );
+  if (unique.length > 0) {
+    await db
+      .insert(drafts)
+      .values(
+        unique.map(({ d, key }) => ({ ...d, creatorId, status: "shown" as const, idemKey: key })),
+      )
+      .onConflictDoUpdate({
+        target: drafts.idemKey,
+        set: { reel: sql`coalesce(excluded.reel, ${drafts.reel})` },
+      });
+  }
+  const rows =
+    unique.length === 0
+      ? []
+      : await db
+          .select()
+          .from(drafts)
+          .where(
+            and(
+              eq(drafts.creatorId, creatorId),
+              inArray(
+                drafts.idemKey,
+                unique.map((u) => u.key),
+              ),
+            ),
+          );
   const byKey = new Map(rows.map((r) => [r.idemKey, r]));
   const cardDrafts: Draft[] = [];
   for (const { key } of unique) {
@@ -108,10 +114,12 @@ export async function juneShow(ctx: ToolCtx, input: unknown): Promise<ToolResult
     }
   }
 
+  const profile = parsed.data.profile;
   const base: Omit<CardMeta, "openui"> = {
     drafts: cardDrafts,
     ...(ruleProposal ? { ruleProposal } : {}),
     creator,
+    ...(profile ? { profile } : {}),
   };
 
   let openui: string | null = null;
@@ -143,8 +151,15 @@ export async function juneShow(ctx: ToolCtx, input: unknown): Promise<ToolResult
 
   const n = cardDrafts.length;
   const notes = [
-    `Showing ${n} draft${n === 1 ? "" : "s"} in the June card; the creator posts from there (June never posts for them).`,
+    n > 0
+      ? `Showing ${n} draft${n === 1 ? "" : "s"} in the June card; the creator posts from there (June never posts for them).`
+      : "Showing the June card.",
   ];
+  if (profile) {
+    notes.push(
+      "The profile is shown first: the creator taps Looks right or edits it; the card saves it and tells you.",
+    );
+  }
   if (usedCustomLayout) notes.push("Custom layout used.");
   if (layoutErrors.length > 0) {
     notes.push(

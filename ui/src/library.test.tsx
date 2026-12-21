@@ -8,6 +8,8 @@ import {
   groupPostCards,
   isEvergreen,
   juneLibrary,
+  ProfileEditor,
+  ProfileView,
   plain,
   ReelActions,
   ReelPlanView,
@@ -45,6 +47,7 @@ describe("June component library", () => {
     expect(Object.keys(juneLibrary.components)).toEqual([
       "Stack",
       "CardHeader",
+      "ProfileCard",
       "RuleProposal",
       "PostCard",
       "TrendChip",
@@ -308,5 +311,81 @@ describe("Reels and the exact X preview", () => {
     // X tab first: the post preview with Post on X.
     expect(html).toContain("This is exactly what will be posted");
     expect(html).toMatch(/Post on <svg/);
+  });
+});
+
+describe("What June learned about you", () => {
+  const PROFILE = {
+    topics: "AI agents and indie hacking",
+    audience: "Solo founders",
+    goal: "grow" as const,
+    cadence: { x: 7, instagram: 3 },
+    tone: ["nerdy" as const, "honest" as const],
+    mainPlatform: "x" as const,
+    evidence: {
+      topics: "8 of your last 20 posts are about AI agents",
+      cadence: "About 6 posts a week on X lately",
+    },
+  };
+  const read = (state: CardView["profile"] = "idle") =>
+    renderToStaticMarkup(
+      <ProfileView profile={PROFILE} state={state} disabled={false} fire={() => {}} />,
+    );
+
+  it("shows each answer with its evidence, Looks right (black) and Edit", () => {
+    const html = read();
+    expect(html).toContain("What June learned about you");
+    expect(html).toMatch(
+      /<dt>Posts about<\/dt><dd><span class="jn-prow__value">AI agents and indie hacking<\/span><span class="jn-prow__why">8 of your last 20 posts are about AI agents</,
+    );
+    expect(html).toContain(">Solo founders<");
+    expect(html).toContain(">Grow my audience<");
+    expect(html).toContain("7 posts on X and 3 Reels a week");
+    expect(html).toContain(">Nerdy, Honest<");
+    expect(html).toMatch(/<dt>Mostly on<\/dt><dd><span class="jn-prow__value">X</);
+    expect(html).toMatch(/jn-btn--primary[^"]*"[^>]*>Looks right</);
+    expect(html).toMatch(/jn-btn--soft[^"]*"[^>]*>Edit</);
+    expect(html.match(/jn-btn--primary/g)).toHaveLength(1);
+  });
+
+  it("says what is missing instead of guessing, and shows saving / saved / error", () => {
+    const sparse = renderToStaticMarkup(
+      <ProfileView profile={{ topics: "Coffee" }} state="idle" disabled={false} fire={() => {}} />,
+    );
+    expect(sparse).toContain("Not said yet");
+    expect(sparse).toContain("Not set yet");
+    expect(read("saving")).toContain("Saving…");
+    expect(read("saved")).toContain("Saved. June will use this.");
+    expect(read("saved")).not.toContain("Looks right");
+    expect(read("error")).toContain("Couldn&#x27;t save that. Try again.");
+  });
+
+  it("the editor offers text fields and tap choices, with the current answers chosen", () => {
+    const { evidence: _e, ...answers } = PROFILE;
+    const html = renderToStaticMarkup(
+      <ProfileEditor initial={answers} disabled={false} onSave={() => {}} onCancel={() => {}} />,
+    );
+    expect(html).toContain('value="AI agents and indie hacking"');
+    expect(html).toContain('value="Solo founders"');
+    expect(html).toMatch(/aria-pressed="true"[^>]*>Grow my audience</);
+    expect(html).toMatch(/aria-pressed="true"[^>]*>7</);
+    expect(html).toMatch(/aria-pressed="true"[^>]*>3</);
+    expect(html).toMatch(/aria-pressed="true"[^>]*>Nerdy</);
+    expect(html).toMatch(/aria-pressed="false"[^>]*>Funny</);
+    expect(html).toMatch(/type="submit"[^>]*>Save</);
+    expect(html).toMatch(/>Cancel</);
+  });
+
+  it("renders first in the default card, before the ideas", () => {
+    const code2 = draftsToOpenUI({
+      drafts: [{ id: ID, xText: "x", igCaption: "c", trend: "evergreen", why: "w", score: 7 }],
+      profile: PROFILE,
+    });
+    expect(code2).toMatch(/root = Stack\(\[header, profile, idea1\]\)/);
+    const html = render(idleCardView, code2);
+    expect(html.indexOf("What June learned about you")).toBeLessThan(html.indexOf("jn-idea"));
+    const only = draftsToOpenUI({ drafts: [], profile: PROFILE });
+    expect(only).toContain("Here's what June learned from your posts");
+    expect(only).not.toContain("Ask June for fresh ideas");
   });
 });
