@@ -149,9 +149,13 @@ export function createSetupHandler(deps: { validateKey: ValidateKey; timeoutMs?:
     const answers = parseOnboardingForm(body);
     if (!answers.ok) return back(answers.errors[0] ?? "expired");
     const startingFresh = handles.value.startingFresh;
-    // Answers are optional hints; store them only when given or when the creator is starting fresh.
+    // Answers are optional hints. Finish setup shows them only to a creator starting fresh (the
+    // hidden fields still post their defaults), so keep them only then or from Settings.
+    const shown = fromSettings || startingFresh;
     const onboarding =
-      hasAnswers(answers.value) || startingFresh ? { ...answers.value, startingFresh } : null;
+      shown && (hasAnswers(answers.value) || startingFresh)
+        ? { ...answers.value, startingFresh }
+        : null;
     await saveSetup(creatorId, {
       xHandle: handles.value.xHandle,
       igHandle: handles.value.igHandle,

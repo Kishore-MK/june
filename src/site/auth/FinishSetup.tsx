@@ -212,8 +212,6 @@ export function FinishSetup(props: {
                 name={FIELD.topics}
                 type="text"
                 className={s.input}
-                required
-                minLength={2}
                 maxLength={200}
                 placeholder="Home coffee, small-batch roasting"
                 defaultValue={v.topics ?? ""}
@@ -246,7 +244,6 @@ export function FinishSetup(props: {
               options={GOALS.map((g) => ({ value: g, label: GOAL_LABEL[g] }))}
               checked={v.goal ? [v.goal] : []}
               error={on("goal")}
-              required
             />
             <fieldset
               className={s.fieldset}
@@ -295,7 +292,6 @@ export function FinishSetup(props: {
               options={MAIN_PLATFORMS.map((p) => ({ value: p, label: PLATFORM_LABEL[p] }))}
               checked={v.main ? [v.main] : []}
               error={on("platform")}
-              required
             />
           </div>
         </section>
