@@ -2,7 +2,7 @@
  * Everything the dashboard shows, for one signed-in creator. Read-only except `disconnectClaude`.
  * Every query filters by creator_id. No Monid key, token or hash ever leaves this module.
  */
-import { and, desc, eq, gt, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, gt, gte, isNull, sql } from "drizzle-orm";
 import type { Metrics, VoiceProfile } from "@/core/contracts";
 import { db, schema } from "@/db/client";
 import { engagement, median } from "@/learn";
@@ -26,6 +26,14 @@ export interface IdeaRow {
   } | null;
 }
 
+/** One UTC day of the chart: ideas June gave that day, and how many of them were posted. */
+export interface DayCount {
+  /** YYYY-MM-DD (UTC). */
+  date: string;
+  ideas: number;
+  posted: number;
+}
+
 export interface DashboardData {
   creator: { xHandle: string | null; igHandle: string | null; keyHint: string; since: Date };
   claude: { connected: boolean; clientName: string | null; lastSeen: Date | null };
@@ -35,9 +43,42 @@ export interface DashboardData {
   rules: { active: string[]; proposed: string[] };
   monid: { runs: number; spentUsd: number; lastRun: Date | null };
   postsTracked: number;
+  /** The last DAILY_DAYS days, oldest first, today last. Days with no ideas are zeros. */
+  daily: DayCount[];
 }
 
 export const IDEAS_SHOWN = 40;
+export const DAILY_DAYS = 30;
+
+const DAY_MS = 86_400_000;
+
+/** YYYY-MM-DD of a date in UTC. */
+export function utcDay(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+/** Fills a zeroed series of `days` UTC days ending today from `(day, status, n)` rows. */
+export function dailySeries(
+  rows: readonly { day: string; status: string; n: number }[],
+  now: Date,
+  days = DAILY_DAYS,
+): DayCount[] {
+  const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  const series: DayCount[] = [];
+  const index = new Map<string, DayCount>();
+  for (let i = days - 1; i >= 0; i--) {
+    const d: DayCount = { date: utcDay(new Date(today - i * DAY_MS)), ideas: 0, posted: 0 };
+    series.push(d);
+    index.set(d.date, d);
+  }
+  for (const r of rows) {
+    const d = index.get(r.day);
+    if (!d) continue;
+    d.ideas += r.n;
+    if (r.status === "posted") d.posted += r.n;
+  }
+  return series;
+}
 
 const STATUS: Record<string, IdeaStatus> = {
   shown: "waiting",
@@ -78,76 +119,86 @@ export async function loadDashboard(
     .limit(1);
   if (!creator) return null;
 
-  const [draftRows, counts, ownPosts, tokenRows, voiceRow, ruleRows, monidRow] = await Promise.all([
-    d
-      .select({
-        id: drafts.id,
-        createdAt: drafts.createdAt,
-        xText: drafts.xText,
-        igCaption: drafts.igCaption,
-        trend: drafts.trend,
-        status: drafts.status,
-        platform: drafts.matchedPlatform,
-        postUrl: posts.url,
-        metrics: posts.metrics,
-      })
-      .from(drafts)
-      .leftJoin(
-        posts,
-        and(
-          eq(posts.creatorId, drafts.creatorId),
-          eq(posts.platform, drafts.matchedPlatform),
-          eq(posts.postId, drafts.matchedPostId),
-        ),
-      )
-      .where(eq(drafts.creatorId, creatorId))
-      .orderBy(desc(drafts.createdAt))
-      .limit(IDEAS_SHOWN),
-    d
-      .select({ status: drafts.status, n: sql<number>`count(*)::int` })
-      .from(drafts)
-      .where(eq(drafts.creatorId, creatorId))
-      .groupBy(drafts.status),
-    d
-      .select({ platform: posts.platform, kind: posts.kind, metrics: posts.metrics })
-      .from(posts)
-      .where(eq(posts.creatorId, creatorId)),
-    d
-      .select({
-        kind: oauthTokens.kind,
-        createdAt: oauthTokens.createdAt,
-        expiresAt: oauthTokens.expiresAt,
-        clientName: oauthClients.clientName,
-      })
-      .from(oauthTokens)
-      .leftJoin(oauthClients, eq(oauthClients.clientId, oauthTokens.clientId))
-      .where(
-        and(
-          eq(oauthTokens.creatorId, creatorId),
-          isNull(oauthTokens.revokedAt),
-          gt(oauthTokens.expiresAt, now),
-        ),
-      )
-      .orderBy(desc(oauthTokens.createdAt)),
-    d
-      .select({ profile: voiceProfiles.profile })
-      .from(voiceProfiles)
-      .where(eq(voiceProfiles.creatorId, creatorId))
-      .limit(1),
-    d
-      .select({ text: rules.text, status: rules.status })
-      .from(rules)
-      .where(eq(rules.creatorId, creatorId))
-      .orderBy(desc(rules.createdAt)),
-    d
-      .select({
-        runs: sql<number>`count(*)::int`,
-        spent: sql<string>`coalesce(sum(${monidCalls.costUsd}), 0)::text`,
-        lastRun: sql<Date | null>`max(${monidCalls.createdAt})`,
-      })
-      .from(monidCalls)
-      .where(and(eq(monidCalls.creatorId, creatorId), eq(monidCalls.cached, false))),
-  ]);
+  const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  const since = new Date(today - (DAILY_DAYS - 1) * DAY_MS);
+  const dayExpr = sql<string>`to_char(${drafts.createdAt} at time zone 'UTC', 'YYYY-MM-DD')`;
+
+  const [draftRows, counts, ownPosts, tokenRows, voiceRow, ruleRows, monidRow, dayRows] =
+    await Promise.all([
+      d
+        .select({
+          id: drafts.id,
+          createdAt: drafts.createdAt,
+          xText: drafts.xText,
+          igCaption: drafts.igCaption,
+          trend: drafts.trend,
+          status: drafts.status,
+          platform: drafts.matchedPlatform,
+          postUrl: posts.url,
+          metrics: posts.metrics,
+        })
+        .from(drafts)
+        .leftJoin(
+          posts,
+          and(
+            eq(posts.creatorId, drafts.creatorId),
+            eq(posts.platform, drafts.matchedPlatform),
+            eq(posts.postId, drafts.matchedPostId),
+          ),
+        )
+        .where(eq(drafts.creatorId, creatorId))
+        .orderBy(desc(drafts.createdAt))
+        .limit(IDEAS_SHOWN),
+      d
+        .select({ status: drafts.status, n: sql<number>`count(*)::int` })
+        .from(drafts)
+        .where(eq(drafts.creatorId, creatorId))
+        .groupBy(drafts.status),
+      d
+        .select({ platform: posts.platform, kind: posts.kind, metrics: posts.metrics })
+        .from(posts)
+        .where(eq(posts.creatorId, creatorId)),
+      d
+        .select({
+          kind: oauthTokens.kind,
+          createdAt: oauthTokens.createdAt,
+          expiresAt: oauthTokens.expiresAt,
+          clientName: oauthClients.clientName,
+        })
+        .from(oauthTokens)
+        .leftJoin(oauthClients, eq(oauthClients.clientId, oauthTokens.clientId))
+        .where(
+          and(
+            eq(oauthTokens.creatorId, creatorId),
+            isNull(oauthTokens.revokedAt),
+            gt(oauthTokens.expiresAt, now),
+          ),
+        )
+        .orderBy(desc(oauthTokens.createdAt)),
+      d
+        .select({ profile: voiceProfiles.profile })
+        .from(voiceProfiles)
+        .where(eq(voiceProfiles.creatorId, creatorId))
+        .limit(1),
+      d
+        .select({ text: rules.text, status: rules.status })
+        .from(rules)
+        .where(eq(rules.creatorId, creatorId))
+        .orderBy(desc(rules.createdAt)),
+      d
+        .select({
+          runs: sql<number>`count(*)::int`,
+          spent: sql<string>`coalesce(sum(${monidCalls.costUsd}), 0)::text`,
+          lastRun: sql<Date | null>`max(${monidCalls.createdAt})`,
+        })
+        .from(monidCalls)
+        .where(and(eq(monidCalls.creatorId, creatorId), eq(monidCalls.cached, false))),
+      d
+        .select({ day: dayExpr, status: drafts.status, n: sql<number>`count(*)::int` })
+        .from(drafts)
+        .where(and(eq(drafts.creatorId, creatorId), gte(drafts.createdAt, since)))
+        .groupBy(dayExpr, drafts.status),
+    ]);
 
   // Your usual post: the median engagement of your original posts on each platform.
   const usual = { x: 0, instagram: 0 };
@@ -218,6 +269,7 @@ export async function loadDashboard(
       lastRun: monid?.lastRun ? new Date(monid.lastRun) : null,
     },
     postsTracked: ownPosts.length,
+    daily: dailySeries(dayRows, now),
   };
 }
 
