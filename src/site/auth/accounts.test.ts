@@ -184,7 +184,8 @@ describe.skipIf(!hasDb)("June accounts on the web", () => {
     }
     expect(codes.slice(0, 5)).toEqual(Array(5).fill("wrong"));
     expect(codes[5]).toBe("slow");
-  });
+    // About ten scrypt runs (ln=17, 128 MiB each): close to 5 s on a shared CI runner.
+  }, 30_000);
 
   it("sign-out deletes the session, so the old cookie stops working", async () => {
     const { token, cookie } = await signUp();
