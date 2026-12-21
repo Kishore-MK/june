@@ -104,19 +104,25 @@ tap is faster than typing, the same picker works on every visit, and it is the s
 
 These formats and their numbers come from the research. The "June makes" column is what Higgsfield produces.
 
-| Format | What it is | X | Instagram | Length | June makes |
+| Format | What it is | X frame | Instagram frame | Length | June makes |
 |---|---|---|---|---|---|
-| `demo_video` | Screen recording of the product doing one job, with the creator's voiceover; face optional | 16:9 video | Reel (a 9:16 recut) | 45–100 s target; ≤ 140 s (free X) | AI B-roll or opener shots |
-| `talking_video` | Creator to camera (A-roll) with B-roll matched to lines | 9:16 video | Reel | 15–60 s target; ≤ 180 s | AI B-roll shots |
-| `ai_video` | Fully generated, stylized or metaphor | 9:16 or 16:9 | Reel | 5–30 s (1–4 clips of 4–15 s) | every shot |
-| `diagram` | One idea per image: a flow, an architecture, a before/after | 1–4 images | carousel | 1–4 images | the images (or the creator's screenshots) |
-| `carousel` | 3–10 slides that teach one thing | carousel (X supports up to 20) | carousel, 4:5 or 3:4 | 3–10 slides | the slides |
+| `demo_video` | Screen recording of the product doing one job, with the creator's voiceover; face optional | 16:9 · 1080p | 9:16 Reel recut (screen on top, face or captions below) | 45–100 s target; ≤ 140 s (free X) | AI B-roll or opener shots |
+| `podcast_clip` | A cut from a conversation: podcast, interview, two people talking | 16:9 · 1080p (both faces in frame) | 9:16, speakers stacked, or crop to whoever is talking | 20–90 s | AI B-roll cutaways (optional) |
+| `talking_video` | Creator to camera (A-roll) with B-roll matched to lines | 9:16 · 1080p | 9:16 · 1080p | 15–60 s target; ≤ 180 s | AI B-roll shots |
+| `ai_video` | Fully generated, stylized or metaphor | 16:9 or 9:16 | 9:16 | 5–30 s (1–4 clips of 4–15 s) | every shot |
+| `diagram` | One idea per image: a flow, an architecture, a before/after | 16:9 image(s), 1–4 | carousel, 4:5 | 1–4 images | the images (or the creator's screenshots) |
+| `carousel` | 3–10 slides that teach one thing | 4:5 or 1:1 (X carousel, up to 20) | 4:5 or 3:4 | 3–10 slides | the slides |
 | `text` | A single post | text | not offered | ≤ 280 chars | nothing |
+
+These frames are **June's recommendation, not a lock** (see "Frames: the creator decides").
 
 Where the numbers come from:
 
 - Demo videos are 16:9 because launch data favours it on X: 89–95% of high-reach launches were horizontal,
   and 16:9 had about 11× the median views. The median length was 83–85 s (R§3).
+- Podcast clips and demos stay 16:9 on X because the content lives in the width: both faces, or a screen.
+  Landscape plays inline in X's timeline; vertical opens the full-screen viewer. On Instagram, Reels are 9:16:
+  stack the speakers or follow whoever is talking (R§8, mostly vendor guidance).
 - Talking and AI videos are 9:16 because of X's vertical push and the Instagram sweet spot (R§1, R§2).
 - Carousels win engagement on Instagram (R§1).
 - Text stays available because some data still shows a higher engagement rate for it (R§1). It is X only,
@@ -162,14 +168,29 @@ reading in R§1 and R§3, and is my call.
   returns `ask: false` with the current format, so "more ideas" in the same session doesn't ask again.
 - **Text** can be picked any time, but it is never offered or saved as a default. The default offer skips it.
 
-### Aspect ratio when an idea goes to both platforms (my call)
+### Frames: the creator decides
 
-One aspect ratio per plan, and June makes each AI shot once, which keeps the creator's credits from doubling.
+The creator said: "I should be able to tell the video aspect ratio and resolution I want, and it should also
+know the right format for posting on each platform and for what content." So:
 
-- `demo_video` is 16:9 when the idea is for X, including both platforms. For Instagram, the card says to
-  recut to 9:16 in their editor.
-- `demo_video` is 9:16 when the creator only has Instagram.
-- `talking_video` is always 9:16, and `ai_video` is whichever the plan says.
+- **June recommends** a frame (aspect ratio and resolution) for each platform from the table above. The
+  recommendation depends on the content type and the platform: a podcast clip is 16:9 on X and 9:16 stacked on
+  Instagram.
+- **The creator overrides it** for one idea, either with the frame chips on the card or by telling Claude
+  ("make it 9:16, 1080p"). Claude passes `frames`, and June uses them.
+- **June remembers an override** as the creator's frame for that content type ("my demos: 16:9, 1080p"). It
+  shows and can be reset in the profile card. This is a setting the creator chose, so no ask-twice rule
+  applies.
+- **June warns but doesn't refuse** when a frame goes against the platform. One example: a 16:9 Reel shows
+  letterboxed on Instagram. June refuses only what the platform can't take (see the checks).
+- **Resolution:**
+  - Video is 720p or 1080p. The recording advice is always 1080p (1920×1080 or 1080×1920, 30 fps).
+  - AI shots default to 720p, which is cheaper. 1080p costs more credits, and the card shows the price.
+  - 4K is offered only if the live `models_explore` check shows the model supports it.
+  - Images are 2K by default, with 4K as an option.
+- **When an idea goes to both platforms** and the frames differ, the card shows both. Make has one button per
+  frame ("Make for X · 16:9" and "Make for Instagram · 9:16"), each with its own cost, so credits never double
+  without the creator choosing it.
 
 ## Text sketches
 
@@ -208,7 +229,7 @@ Post to  [X]  [Instagram]      the line above the video (X) / the caption (IG)
 
 `DraftInput` gains `format` and one plan, and keeps the old fields for old drafts:
 
-- `format`: the six values above. It is required for new drafts. A legacy draft with `reel` maps to
+- `format`: the seven values above. It is required for new drafts. A legacy draft with `reel` maps to
   `talking_video` or `ai_video`; one with only `xText` maps to `text`.
 - `xText` (≤ 280): the text that goes with the post on X. It is required for `text`, and for any format
   posted to X.
@@ -217,7 +238,9 @@ Post to  [X]  [Instagram]      the line above the video (X) / the caption (IG)
 - `video` (the `VideoPlan`, for the three video formats):
   - `hook`: `say` (≤ 120 chars, said by 3 s) and `onScreen` (≤ 60 chars, about 7 words). R§3: about 7 words
     by 3 s. R§1: the hook is in the first 3 s.
-  - `aspect`: `"16:9" | "9:16"`.
+  - `frames`: `{ x?: Frame, instagram?: Frame }`, where a Frame is `{ aspect: "16:9" | "9:16" | "1:1" | "4:5",
+    resolution: "720p" | "1080p" | "4k" }`. Missing frames get June's recommendation, or the creator's saved
+    frame for that content type.
   - `seconds`: the total length. It is checked against the format's range and the platform caps (X free
     ≤ 140 s; Instagram ≤ 180 s for recommendation).
   - `beats`: 2–20 items, in time order. Each beat has:
@@ -240,7 +263,7 @@ Post to  [X]  [Instagram]      the line above the video (X) / the caption (IG)
     and the card says "no references found". (My call. This checks for real research, not just a link.)
 - `image` (the `ImagePlan`, for `diagram` and `carousel`):
   - `takeaway`: the one point, written first, ≤ 120 chars (R§5).
-  - `aspect`: `"16:9" | "1:1" | "4:5" | "3:4"`.
+  - `frames`: as for video, with aspects `"16:9" | "1:1" | "4:5" | "3:4"` and resolution `"2k" | "4k"`.
   - `slides`: a diagram has 1–4, a carousel 3–10. Each slide has:
     - `headline` (≤ 60);
     - `visual`: what is drawn, ≤ 400 chars; the description says "≤ 9 nodes, one accent colour, labelled
@@ -251,7 +274,8 @@ Post to  [X]  [Instagram]      the line above the video (X) / the caption (IG)
     (R§1, R§5).
 - `reel`: accepted as before (legacy) and rendered as before.
 
-`june_show` also gains `ask: { suggested: Format, why: string ≤ 120 }`. A call may carry drafts, a profile, or
+`june_show` also gains `ask: { suggested: Format, why: string ≤ 120 }`. When `june_show` stores a draft, its
+result includes `notes`: one line per frame that goes against the platform (a warning, not a refusal). A call may carry drafts, a profile, or
 `ask`.
 
 The checks in `june_show` (extending `platformProblems`):
@@ -261,12 +285,11 @@ The checks in `june_show` (extending `platformProblems`):
 - `text` is refused for Instagram.
 - An idea with `video` or `image` is allowed for X, which removes the bug from #42.
 - An Instagram idea is `video` or `image` with `igCaption`. It is never a caption alone.
-- Aspect ratio by format:
-  - `talking_video` is 9:16;
-  - `demo_video` is 16:9, or 9:16 when the creator only has Instagram;
-  - `ai_video` is either;
-  - a carousel is 4:5, 3:4 or 1:1;
-  - a diagram can be any of the image ratios.
+- Frames:
+  - Only what the platform can't take is refused. An Instagram Reel must be between 1.91:1 and 9:16. An
+    Instagram carousel must be 1:1, 4:5 or 3:4, all slides the same.
+  - Anything else that differs from the recommendation becomes a note, for example 16:9 on a Reel or 9:16 for
+    a screen demo on X.
 - The length and beat rules listed above.
 - The references rule.
 
@@ -276,7 +299,8 @@ Every message says how to fix the call.
 
 - `creators.last_research` (jsonb, nullable): `{ at, urls[] }`, written by `june_research`. It is used by the
   references check, because the in-memory research cache doesn't survive across Vercel instances.
-- `creators.content_formats` (jsonb, nullable). Its fields are `default` (a format or null), `picks` (the last
+- `creators.content_formats` (jsonb, nullable). Its fields are `frames` (the creator's saved frame for each
+  content type and platform), `default` (a format or null), `picks` (the last
   3 picks, each a format with a date) and `offerSnoozed` (the number of picks at the last "Not yet").
 - `drafts.format` (text, nullable for old rows).
 - `drafts.plan` (jsonb): `{ video }` or `{ image }`. The old `reel` column stays.
@@ -290,11 +314,11 @@ Every message says how to fix the call.
   replaced by one format line, so the total stays ≤ 600.
 - `june_show`: takes `ask`, the new draft fields and the new checks. Its description and the server
   instructions are rewritten: every idea has a format, June asks first, text is one option.
-- `june_format` (new, card-only, `visibility: ["app"]`). Input is `{ pick: Format, makeDefault?: boolean,
-  snooze?: boolean }`. It updates `content_formats` and returns the new state to the card.
+- `june_format` (new, card-only, `visibility: ["app"]`). Input is `{ pick?: Format, makeDefault?: boolean,
+  snooze?: boolean, frame?: { format, platform, aspect, resolution } }`. It updates `content_formats` and returns the new state to the card.
 - `june_make` and `june_make_status` (generalized from `june_make_reel` and `june_reel_status`). They are
   visible to Claude and the card, as `june_make_reel` is today, so "make the carousel" works from chat too.
-  Input is `{ draftId, confirm }`.
+  Input is `{ draftId, platform, confirm }`. It makes the shots in that platform's frame.
   - Videos: each `ai` beat (or the old Reel shots) is sent to `generate_video` with the plan's `aspect`.
   - Images: each `ai` slide is sent to the image tool (verified first; expected `generate_image`, an
     image model such as `nano_banana_pro`, at the plan's aspect).
@@ -317,6 +341,8 @@ Every message says how to fix the call.
 - The "Post to" switch: X shows `xText`, Instagram shows `igCaption`. The X intent link pre-fills the text.
   The media is attached by the creator.
 - A "Format · Change" chip when a default exists.
+- Frame chips on each video and image idea (aspect, resolution, one row per platform), with June's pick
+  marked. Changing one updates the idea and saves the creator's frame through `june_format`.
 - An AI label hint on Instagram when a plan has photorealistic `ai` parts (R§1, R§6). It is a hint, not a
   check.
 - Visual harness scenarios: picker, picker plus default offer, demo video on X only, talking video on both,

@@ -147,3 +147,21 @@ Third-party and Higgsfield marketing sources; verify against the live `tools/lis
   4:5, 3:4, 16:9, 9:16; "text + diagrams". (Same sources.)
 - Higgsfield's own blog: images up to 4K, video expand to 9:16 or 16:9, Seedance 2.5 can edit or extend an
   uploaded video. https://higgsfield.ai/blog/Generate-AI-Videos-From-Claude-with-Higgsfield-MCP
+
+## 8. Podcast and interview clips, and frames by content (added 2026-12-22)
+Mostly vendor guides (QuickReel, podswitch), so treat these as practice rather than platform policy. YouTube's
+help page is official.
+- [Vendor] On X, landscape and square play natively in the timeline; vertical plays in the full-screen
+  Immersive Media Viewer. Export MP4 H.264 at 1080p, because 4K is downscaled.
+  https://quickreel.io/blog/podcast-clips-for-x-twitter
+- [Vendor] Keep 16:9 when "the content is horizontal": a screen-share demo, a two-shot where both speakers must
+  stay in frame, a diagram or slide. Otherwise use 9:16 for Reels and Shorts.
+  https://quickreel.io/blog/aspect-ratio-cheat-sheet-by-platform ·
+  https://quickreel.io/blog/vertical-vs-horizontal-podcast-clips
+- [Vendor] Two speakers in 9:16: stack them for back-and-forth, follow the active speaker for one person's
+  answer. https://quickreel.io/blog/frame-two-speakers-vertical-video
+- [Vendor] Usual exports are 1080×1920, 1080×1080 and 1920×1080; keep clips under 3 minutes.
+  https://www.usepodswitch.com/blog/podcast-clip-aspect-ratio-and-length
+- [Official] YouTube recommends at least 1280×720 for 16:9 and no letterboxing.
+  https://support.google.com/youtube/answer/4603579
+- [Official] Instagram Reels accept 1.91:1 to 9:16, at least 720p and 30 fps. https://help.instagram.com/1038071743007909
