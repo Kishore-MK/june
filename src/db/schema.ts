@@ -39,6 +39,17 @@ export const creators = pgTable("creators", {
   monidKeyHint: text("monid_key_hint"),
   /** HMAC-SHA256(JUNE_ENC_KEY, key), hex. One Monid key belongs to one June account. */
   monidKeyLookup: text("monid_key_lookup").unique(),
+  /**
+   * Onboarding answers from the dashboard (what they post about, audience, goal, cadence, tone,
+   * main platform). Shape: OnboardingAnswers in src/site/onboarding/schema.ts. Null until answered.
+   */
+  onboarding: jsonb("onboarding").$type<Record<string, unknown>>(),
+  /**
+   * Numbers June worked out from the creator's own recent posts (cadence, best days and hours,
+   * length, hashtags, top posts per platform). Computed server-side, never by an LLM.
+   */
+  profileStats: jsonb("profile_stats").$type<Record<string, unknown>>(),
+  profileUpdatedAt: timestamp("profile_updated_at", { withTimezone: true }),
   createdAt: createdAt(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -148,6 +159,10 @@ export const drafts = pgTable(
       .references(() => creators.id, { onDelete: "cascade" }),
     xText: text("x_text").notNull(),
     igCaption: text("ig_caption").notNull(),
+    /** Instagram Reel plan (hook, shots, on-screen text, audio) for Higgsfield; null for older drafts. */
+    reel: jsonb("reel").$type<Record<string, unknown>>(),
+    /** Link to the finished Reel video once Claude made it (e.g. with Higgsfield). http(s) only. */
+    videoUrl: text("video_url"),
     trend: text("trend").notNull(),
     why: text("why").notNull(),
     score: integer("score").notNull(),
