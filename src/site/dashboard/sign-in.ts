@@ -19,7 +19,7 @@ export function createSignInHandler(deps: { validateKey: ValidateKey; timeoutMs?
   const global = createRateLimiter({ capacity: 120, refillPerSecond: 1 });
   const timeoutMs = deps.timeoutMs ?? 8000;
 
-  return async function POST(req: Request): Promise<Response> {
+  return async function signIn(req: Request): Promise<Response> {
     if (!isSameOrigin(req)) return redirectTo("/dashboard?error=expired");
     if (!perIp.take(clientIp(req)) || !global.take("all")) {
       return redirectTo("/dashboard?error=slow");
