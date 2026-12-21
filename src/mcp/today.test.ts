@@ -43,7 +43,7 @@ function errorText<T>(r: ToolResult<T>): string {
 
 describe("next (harness prompt)", () => {
   it("stays under 600 characters in every combination", () => {
-    for (let mask = 0; mask < 256; mask++) {
+    for (let mask = 0; mask < 1024; mask++) {
       const b = (i: number) => Boolean(mask & (1 << i));
       const text = buildNext({
         hasHandles: b(0),
@@ -54,10 +54,36 @@ describe("next (harness prompt)", () => {
         postedFromJune: b(5) ? 3 : 0,
         hasFocus: b(6),
         hasOnboarding: b(7),
+        platforms: { x: b(8), instagram: b(9) },
       });
       expect(text.length).toBeLessThanOrEqual(NEXT_MAX);
       expect(text.endsWith("…")).toBe(false);
     }
+  });
+
+  it("asks only for the platforms the creator has, and Instagram always as a Reel", () => {
+    const base = {
+      hasHandles: true,
+      needsVoice: false,
+      hasRecent: true,
+      hasTrends: true,
+      hasObservation: false,
+      postedFromJune: 0,
+      hasFocus: false,
+    };
+    const xOnly = buildNext({ ...base, platforms: { x: true, instagram: false } });
+    expect(xOnly).toContain("X only");
+    expect(xOnly).toContain("≤ 280");
+    expect(xOnly).toContain("no `reel`");
+    const igOnly = buildNext({ ...base, platforms: { x: false, instagram: true } });
+    expect(igOnly).toContain("Instagram only");
+    expect(igOnly).toContain("Reel");
+    expect(igOnly).toContain("no `xText`");
+    expect(igOnly).not.toContain("≤ 280");
+    const both = buildNext({ ...base, platforms: { x: true, instagram: true } });
+    expect(both).toContain("xText");
+    expect(both).toContain("`reel`");
+    expect(both).toContain("never a caption alone");
   });
 
   it("asks for a voice profile on first visit and for drafts otherwise", () => {
@@ -68,6 +94,7 @@ describe("next (harness prompt)", () => {
       hasObservation: true,
       postedFromJune: 0,
       hasFocus: false,
+      platforms: { x: true, instagram: true },
     };
     const first = buildNext({ ...base, needsVoice: true });
     expect(first).toContain("VoiceProfile");
@@ -401,7 +428,11 @@ describe.skipIf(!hasDb)("june_today", () => {
     const draft = {
       xText:
         "Shipping small things often beats shipping one big thing rarely. What did you ship today?",
-      igCaption: "Small ships, every day.\n\nWhat did you ship today?\n\n#buildinpublic",
+      reel: {
+        hook: "Small ships, every day",
+        caption: "Small ships, every day.\n\nWhat did you ship today?\n\n#buildinpublic",
+        broll: [{ shot: "Pushing a tiny commit", seconds: 4, source: "film" as const }],
+      },
       trend: "evergreen",
       why: "Invites replies",
       score: 8,

@@ -465,7 +465,8 @@ function ReelMeta({ idea }: { idea: IdeaRow }) {
 function Idea({ idea }: { idea: IdeaRow }) {
   const r = idea.result;
   const platform =
-    r?.platform ?? (idea.status === "copied_ig" || idea.reel !== "none" ? "instagram" : "x");
+    r?.platform ??
+    (idea.status === "copied_ig" || idea.reel !== "none" || !idea.xText ? "instagram" : "x");
   const text = (platform === "instagram" ? idea.igCaption : idea.xText).replace(/\n{2,}/g, "\n");
   return (
     <li className={s.idea} data-status={idea.status}>

@@ -95,6 +95,15 @@ export function snippet(text: string, max = 120): string {
   return clean.length > max ? `${clean.slice(0, max - 1).trimEnd()}…` : clean;
 }
 
+/** The words that name an idea in a message: its X post, else its Reel's hook, else its caption. */
+export function ideaText(d: {
+  xText?: string | undefined;
+  igCaption?: string | undefined;
+  reel?: { hook: string } | undefined;
+}): string {
+  return d.xText || d.reel?.hook || d.igCaption || "";
+}
+
 export function tweakMessage(number: number | null, how: TweakHow, xText: string): string {
   const which = number ? `idea ${number}` : "this idea";
   const quote = xText ? ` ("${snippet(xText, 100)}")` : "";
@@ -135,7 +144,8 @@ export function modelContextSummary(state: ViewState): string | null {
     if (s.tweaked) did.push(`asked for a ${s.tweaked} version`);
     const reel = s.reel ? REEL_WORDS[s.reel.step] : undefined;
     if (reel) did.push(reel);
-    if (did.length) lines.push(`- Idea ${i + 1} ("${snippet(d.xText, 60)}"): ${did.join("; ")}.`);
+    if (did.length)
+      lines.push(`- Idea ${i + 1} ("${snippet(ideaText(d), 60)}"): ${did.join("; ")}.`);
   });
   const rule = state.meta?.ruleProposal;
   const ruleState = rule ? state.rules[rule.observationKey] : undefined;
@@ -393,7 +403,11 @@ export function createActionHandler(deps: ActionDeps) {
         const previous = store.get().ideas[key]?.tweaked;
         store.set((s) => patchIdea(s, key, { tweaked: how }));
         const sent = await sendUserMessage(
-          tweakMessage(resolved?.number ?? null, how, resolved?.draft?.xText ?? ""),
+          tweakMessage(
+            resolved?.number ?? null,
+            how,
+            resolved?.draft ? ideaText(resolved.draft) : "",
+          ),
         );
         if (!sent) store.set((s) => patchIdea(s, key, { tweaked: previous }));
         else await syncModelContext();

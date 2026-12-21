@@ -93,7 +93,7 @@ export function previewOpenUI(args: Record<string, unknown> | undefined): string
       score: typeof d.score === "number" ? d.score : 0,
       reel: ReelPlan.safeParse(d.reel).data,
     }))
-    .filter((d) => d.xText || d.igCaption);
+    .filter((d) => d.xText || d.igCaption || d.reel);
   if (!drafts.length) return null;
   const rule = isRecord(args.ruleProposal) ? args.ruleProposal : null;
   return draftsToOpenUI({

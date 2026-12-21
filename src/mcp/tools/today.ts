@@ -398,6 +398,7 @@ export async function juneToday(ctx: ToolCtx, input: unknown): Promise<ToolResul
       postedFromJune: postedFromJune.length,
       hasFocus: Boolean(parsed.data.focus?.trim()),
       hasOnboarding: onboardingView(profileRow?.onboarding) !== null,
+      platforms: { x: Boolean(creator.xHandle), instagram: Boolean(creator.igHandle) },
     }),
     profile: profileBlock(profileRowNow, posts.length > 0),
     profileConfirmed: isProfileConfirmed(profileRowNow?.onboarding),

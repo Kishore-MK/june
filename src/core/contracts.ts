@@ -185,18 +185,32 @@ export const VideoUrl = z
   .max(2048)
   .pipe(z.url({ protocol: /^https?$/ }));
 
-/** One ready-to-post idea, written by the host model. */
+/**
+ * One ready-to-post idea, written by the host model, for the platforms the creator has a handle
+ * for: X when it has `xText`, Instagram when it has a `reel`. june_show refuses an idea for a
+ * platform without a handle, and an Instagram idea without a Reel plan (src/mcp/tools/show.ts).
+ */
 export const DraftInput = z.object({
-  xText: z.string().min(1).max(280),
-  igCaption: z.string().min(1).max(2200),
+  xText: z
+    .string()
+    .min(1)
+    .max(280)
+    .optional()
+    .describe("The X post, only when the creator has an X handle"),
+  /** Older drafts only: a new Instagram idea is a `reel`, whose caption is the Instagram caption. */
+  igCaption: z
+    .string()
+    .min(1)
+    .max(2200)
+    .optional()
+    .describe("Leave out: an Instagram idea is a reel, and reel.caption is its caption"),
   /** Trend topic this rides on, or "evergreen". */
   trend: z.string().min(1).max(80),
   /** One line on why this should work for this creator. */
   why: z.string().min(1).max(160),
   score: z.number().int().min(1).max(10),
-  /** Instagram as a Reel. Optional: older drafts and caption-only ideas use igCaption alone. */
   reel: ReelPlan.optional().describe(
-    "Plan the Instagram post as a Reel (hook, 1-6 shots, caption, audio). Claude makes the video later with Higgsfield.",
+    "The Instagram idea as a Reel, only when the creator has an Instagram handle. June makes it on the creator's Higgsfield.",
   ),
 });
 export type DraftInput = z.infer<typeof DraftInput>;

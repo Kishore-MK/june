@@ -157,7 +157,9 @@ export const drafts = pgTable(
     creatorId: uuid("creator_id")
       .notNull()
       .references(() => creators.id, { onDelete: "cascade" }),
+    /** The X post; "" when the idea is not for X (the creator has no X handle). */
     xText: text("x_text").notNull(),
+    /** The Instagram caption (a Reel's caption); "" when the idea is not for Instagram. */
     igCaption: text("ig_caption").notNull(),
     /** Instagram Reel plan (hook, shots, on-screen text, audio) for Higgsfield; null for older drafts. */
     reel: jsonb("reel").$type<Record<string, unknown>>(),

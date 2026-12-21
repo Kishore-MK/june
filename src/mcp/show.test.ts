@@ -15,24 +15,41 @@ import {
 import { RECONNECT, type ToolResult } from "./ctx";
 import { idemKey, juneShow } from "./tools/show";
 
+const REEL = {
+  hook: "Delete one tool this week",
+  caption: "Less is more.\n\nWhat did you remove this week?\n\n#devtools #buildinpublic",
+  broll: [
+    {
+      shot: "A desk with one laptop",
+      seconds: 4,
+      source: "ai" as const,
+      prompt: "Slow push-in on a tidy desk with one laptop, vertical 9:16, soft morning light",
+    },
+  ],
+};
+
 const DRAFTS: DraftInput[] = [
   {
     xText: "Hot take: the best dev tool is the one you delete. What did you remove this week?",
-    igCaption: "Less is more.\n\nWhat did you remove this week?\n\n#devtools #buildinpublic",
+    reel: REEL,
     trend: "dev tools",
     why: "Rides the dev tools trend and invites replies",
     score: 8,
   },
   {
     xText: "I shipped a tiny CLI today. 40 lines, saves me 10 minutes a day.",
-    igCaption: "Tiny tools, big wins.\n\n#indiehacker",
+    reel: {
+      ...REEL,
+      hook: "40 lines, 10 minutes a day",
+      caption: "Tiny tools, big wins.\n\n#indiehacker",
+    },
     trend: "evergreen",
     why: "Personal story with a concrete number",
     score: 7,
   },
   {
     xText: "What's one tool you'd never give up?",
-    igCaption: "Tell me your one tool 👇",
+    reel: { ...REEL, hook: "One tool, forever", caption: "Tell me your one tool 👇" },
     trend: "evergreen",
     why: "Easy to answer, invites replies",
     score: 6,
@@ -51,7 +68,7 @@ function errorText<T>(r: ToolResult<T>): string {
 
 describe("idemKey", () => {
   it("depends on the creator and both texts only", () => {
-    const d = DRAFTS[0] as DraftInput;
+    const d = { xText: "post", igCaption: "caption" };
     expect(idemKey("a", d)).toBe(idemKey("a", { ...d }));
     expect(idemKey("a", d)).not.toBe(idemKey("b", d));
     expect(idemKey("a", d)).not.toBe(idemKey("a", { ...d, igCaption: "other" }));
@@ -210,6 +227,52 @@ describe.skipIf(!hasDb)("june_show", () => {
     expect(text).toContain("drafts.0.xText");
     expect(text).toContain("≤ 280");
     expect(errorText(await juneShow(makeCtx(db, creator), { drafts: [] }))).toContain("1–3 drafts");
+  });
+
+  it("stores an X-only idea for a creator without Instagram, and a Reel-only one without X", async () => {
+    const xOnly = await makeCreator(db, { igHandle: null });
+    const one = { trend: "evergreen", why: "Short and plain", score: 6 };
+    const res = success(
+      await juneShow(makeCtx(db, xOnly), { drafts: [{ ...one, xText: "On X" }] }),
+    );
+    const [x] = CardMeta.parse(res._meta).drafts;
+    expect(x?.xText).toBe("On X");
+    expect(x?.igCaption).toBeUndefined();
+    expect(x?.reel).toBeUndefined();
+
+    const igOnly = await makeCreator(db, { xHandle: null });
+    const res2 = success(await juneShow(makeCtx(db, igOnly), { drafts: [{ ...one, reel: REEL }] }));
+    const [ig] = CardMeta.parse(res2._meta).drafts;
+    expect(ig?.xText).toBeUndefined();
+    expect(ig?.reel?.hook).toBe(REEL.hook);
+    // The Reel's caption is the Instagram caption.
+    expect(ig?.igCaption).toBe(REEL.caption);
+  });
+
+  it("refuses ideas for a platform the creator has no handle for, and stores nothing", async () => {
+    const both = { xText: "Hi there", reel: REEL, trend: "t", why: "w", score: 5 };
+    const xOnly = await makeCreator(db, { igHandle: null });
+    const noIg = errorText(await juneShow(makeCtx(db, xOnly), { drafts: [both] }));
+    expect(noIg).toContain("drafts.0");
+    expect(noIg).toContain("no Instagram handle");
+    const igOnly = await makeCreator(db, { xHandle: null });
+    const noX = errorText(await juneShow(makeCtx(db, igOnly), { drafts: [both] }));
+    expect(noX).toContain("no X handle");
+    for (const c of [xOnly, igOnly]) {
+      expect(await db.select().from(drafts).where(eq(drafts.creatorId, c.id))).toHaveLength(0);
+    }
+  });
+
+  it("refuses an Instagram idea without a Reel plan, and an idea for no platform", async () => {
+    const creator = await makeCreator(db);
+    const captionOnly = { xText: "Hi", igCaption: "cap", trend: "t", why: "w", score: 5 };
+    const text = errorText(await juneShow(makeCtx(db, creator), { drafts: [captionOnly] }));
+    expect(text).toContain("Instagram ideas are Reels");
+    const none = errorText(
+      await juneShow(makeCtx(db, creator), { drafts: [{ trend: "t", why: "w", score: 5 }] }),
+    );
+    expect(none).toContain("xText");
+    expect(none).toContain("reel");
   });
 
   it("tells the model to reconnect for an unknown creator", async () => {

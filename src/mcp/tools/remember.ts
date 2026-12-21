@@ -154,7 +154,7 @@ export async function juneRemember(
   const out: RememberOutput = { ok: true, rules: rulesNow, voiceSaved: voice !== null };
   const text =
     r.kind === "reel_video"
-      ? `Reel saved on draft ${r.draftId}. To let the creator watch and post it from the card, call june_show with this draft again (same xText, igCaption and reel). ${JSON.stringify(out)}`
+      ? `Reel saved on draft ${r.draftId}. To let the creator watch and post it from the card, call june_show with this draft again (same xText and reel). ${JSON.stringify(out)}`
       : JSON.stringify(out);
   return ok(out, text);
 }

@@ -15,6 +15,17 @@ export interface NextState {
   hasFocus: boolean;
   /** The creator answered the dashboard onboarding questions (shown in `profile`). */
   hasOnboarding?: boolean;
+  /** Which platforms the creator has a handle for: drafts are for those only. */
+  platforms: { x: boolean; instagram: boolean };
+}
+
+/** The format line: only the creator's platforms, and Instagram always as a Reel. */
+function formatFor(p: NextState["platforms"]): string {
+  if (p.x && !p.instagram) return "X only (no Instagram handle): xText ≤ 280 chars, no `reel`.";
+  if (p.instagram && !p.x) {
+    return "Instagram only (no X handle): each draft a Reel (`reel`, ≤ 5 hashtags), no `xText`.";
+  }
+  return "X: xText ≤ 280 chars. Instagram: a `reel` (≤ 5 hashtags), never a caption alone.";
 }
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -26,14 +37,15 @@ export function buildNext(s: NextState): string {
 
   const parts: string[] = [];
   if (s.postedFromJune > 0) {
-    parts.push("First tell them how the June drafts they posted did (`postedFromJune`).");
+    parts.push("First say how the June drafts they posted did (`postedFromJune`).");
   }
 
   const drafts = [
     "write 3 drafts with different angles:",
     s.hasTrends ? "one riding a topic in `trends`," : "one on something timely in their niche,",
     "one personal or evergreen, one inviting replies.",
-    "Follow voice, rules and `profile`. X: text ≤ 280 chars. Instagram: a Reel (igCaption ≤ 5 hashtags + `reel`).",
+    "Follow voice, rules and `profile`.",
+    formatFor(s.platforms),
   ].join(" ");
 
   if (s.needsVoice) {

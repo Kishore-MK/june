@@ -769,7 +769,12 @@ function PostCardView(props: {
   const reel = saved?.reel ?? ReelPlan.safeParse(props.reel).data ?? null;
   const caption = reel?.caption ?? props.igCaption;
   const disabled = streaming || view.preview;
-  const onX = tab === "x";
+  // An idea is only for the creator's platforms: X when it has text, Instagram when it has a Reel
+  // (or an older caption). With one platform there is nothing to switch.
+  const hasX = Boolean(props.xText);
+  const hasIg = Boolean(reel || props.igCaption);
+  const onX = hasX && hasIg ? tab === "x" : hasX || !hasIg;
+  const solo = hasX !== hasIg;
   const handle = onX
     ? (view.creator.x ?? view.creator.instagram)
     : (view.creator.instagram ?? view.creator.x);
@@ -862,10 +867,19 @@ function PostCardView(props: {
           <span className="jn-switch__label" aria-hidden>
             Post to
           </span>
-          <div className="jn-tabs" role="tablist" aria-label="Post to">
-            {tabButton("x", "X", <XLogo width={13} height={13} />)}
-            {tabButton("ig", "Instagram", <InstagramLogo width={16} height={16} />)}
-          </div>
+          {solo ? (
+            <div className="jn-tabs">
+              <span className="jn-tab is-on">
+                {onX ? <XLogo width={13} height={13} /> : <InstagramLogo width={16} height={16} />}
+                {onX ? "X" : "Instagram"}
+              </span>
+            </div>
+          ) : (
+            <div className="jn-tabs" role="tablist" aria-label="Post to">
+              {tabButton("x", "X", <XLogo width={13} height={13} />)}
+              {tabButton("ig", "Instagram", <InstagramLogo width={16} height={16} />)}
+            </div>
+          )}
         </div>
         <VibeView score={props.score} />
       </div>
