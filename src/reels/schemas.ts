@@ -3,7 +3,7 @@
  * import it without pulling in the database or the MCP client.
  */
 import { z } from "zod";
-import { VideoUrl } from "@/core/contracts";
+import { MediaItem, Platform, VideoUrl } from "@/core/contracts";
 
 export const REEL_TOOL_NAMES = { make: "june_make_reel", status: "june_reel_status" } as const;
 
@@ -45,3 +45,33 @@ export function reelHasAiVideo(reel: { shots?: unknown[]; broll?: { source: stri
   if (reel.broll?.length) return reel.broll.some((b) => b.source === "ai");
   return Boolean(reel.shots?.length);
 }
+
+// ---------- june_make: video beats and image slides (plans/13) ----------
+
+export const MAKE_TOOL_NAMES = { make: "june_make", status: "june_make_status" } as const;
+
+export const MakeInput = z.object({
+  draftId: z.string().uuid().describe("The idea whose AI shots or images to make"),
+  platform: Platform.describe("Which platform's frame to make them in (aspect ratio, resolution)"),
+  confirm: z
+    .boolean()
+    .describe("false: only ask Higgsfield for the credit cost · true: start making"),
+});
+export type MakeInput = z.infer<typeof MakeInput>;
+
+export const MakeStatusInput = z.object({
+  draftId: z.string().uuid(),
+  platform: Platform,
+});
+export type MakeStatusInput = z.infer<typeof MakeStatusInput>;
+
+/** june_make / june_make_status result: the Reel job fields plus what was made. */
+export const MakeJobOutput = ReelJobOutput.extend({
+  platform: Platform,
+  kind: z.enum(["video", "image"]),
+  /** How many images June makes (or made); null for video. */
+  images: z.number().int().nonnegative().nullable().optional(),
+  /** Everything made so far for this idea on this platform. */
+  media: z.array(MediaItem).max(40).optional(),
+});
+export type MakeJobOutput = z.infer<typeof MakeJobOutput>;

@@ -684,12 +684,38 @@ export const MarkInput = z.object({
 });
 export type MarkInput = z.infer<typeof MarkInput>;
 
+/** Card-only: the creator picked a format, chose a default, or changed a frame (plans/13). */
+export const FormatInput = z
+  .object({
+    pick: Format.optional(),
+    /** Save `pick` (or the last pick) as the default. Text can't be the default. */
+    makeDefault: z.boolean().optional(),
+    clearDefault: z.boolean().optional(),
+    /** "Not yet" to the default offer. */
+    snooze: z.boolean().optional(),
+    frame: z
+      .object({
+        format: Format,
+        platform: Platform,
+        aspect: z.enum(["16:9", "9:16", "1:1", "4:5", "3:4"]),
+        resolution: z.enum(["720p", "1080p", "4k", "2k"]),
+      })
+      .optional(),
+    /** With `frame`: also set this idea's frame for that platform. */
+    draftId: z.string().uuid().optional(),
+  })
+  .refine((f) => Boolean(f.pick || f.makeDefault || f.clearDefault || f.snooze || f.frame), {
+    message: "send pick, makeDefault, clearDefault, snooze or frame",
+  });
+export type FormatInput = z.infer<typeof FormatInput>;
+
 export const TOOL_NAMES = {
   today: "june_today",
   show: "june_show",
   remember: "june_remember",
   mark: "june_mark",
   uiGuide: "june_ui_guide",
+  format: "june_format",
 } as const;
 
 export const CARD_RESOURCE_URI = "ui://june/card.html";
