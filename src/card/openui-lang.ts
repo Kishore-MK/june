@@ -2,7 +2,15 @@
  * Deterministic OpenUI Lang for the default June card. Pure (no React, no env), so the server and
  * the card view (for the streaming preview) share it.
  */
-import type { CardMeta, ReelPlan } from "@/core/contracts";
+import type {
+  CardMeta,
+  Format,
+  FormatState,
+  ImagePlan,
+  MediaItem,
+  ReelPlan,
+  VideoPlan,
+} from "@/core/contracts";
 
 /** What draftsToOpenUI reads. `Omit<CardMeta, "openui">` fits; so do partial preview drafts. */
 export interface CardContent {
@@ -17,6 +25,11 @@ export interface CardContent {
     score: number;
     status?: CardMeta["drafts"][number]["status"];
     reel?: ReelPlan | undefined;
+    /** The content format (plans/13); absent on older drafts. */
+    format?: Format | undefined;
+    video?: VideoPlan | undefined;
+    image?: ImagePlan | undefined;
+    media?: MediaItem[] | undefined;
   }>;
   ruleProposal?: { observationKey: string; text: string } | undefined;
   creator?: { x: string | null; instagram: string | null } | undefined;
@@ -24,6 +37,10 @@ export interface CardContent {
   profile?: Record<string, unknown> | undefined;
   /** True for the streaming preview: the header says June is still writing. */
   preview?: boolean;
+  /** The format picker (june_show `ask`): shown instead of the ideas. */
+  ask?: { suggested: Format; why: string } | undefined;
+  /** Format state: the picker's default offer reads offerDefault and the last pick. */
+  format?: Pick<FormatState, "offerDefault" | "picks"> | undefined;
 }
 
 export const MAX_CARD_IDEAS = 3;
@@ -78,13 +95,42 @@ export function cardSubtitle(ideas: number): string {
 }
 
 export const PREVIEW_TITLE = "Writing your posts…";
+/** The subline above the format picker. */
+export const PICKER_SUBTITLE = "Pick one and June writes the ideas";
 export const PREVIEW_SUBTITLE = "June is reading your posts and today's trends";
 
 /**
+ * A video or image idea's plan, PostCard's 8th argument (plans/14 Task 3). Null for text and for
+ * older drafts (no format, or a Reel without a video plan): those render as before.
+ */
+export function cardPlan(d: CardContent["drafts"][number]): Record<string, unknown> | null {
+  if (!d.format || (!d.video && !d.image)) return null;
+  return {
+    format: d.format,
+    ...(d.video ? { video: d.video } : {}),
+    ...(d.image ? { image: d.image } : {}),
+    ...(d.media?.length ? { media: d.media } : {}),
+  };
+}
+
+/** The picker: what to make today, June's pick first (FormatPicker in ui/src/library.tsx). */
+function pickerLines(meta: CardContent, ask: NonNullable<CardContent["ask"]>): string {
+  const last = meta.format?.picks.at(-1);
+  const args = [olString(ask.suggested), olString(ask.why)];
+  args.push(String(meta.format?.offerDefault === true), last ? olString(last) : "null");
+  return [
+    "root = Stack([header, picker])",
+    `header = CardHeader(${olString(cardTitle(meta.creator))}, ${olString(PICKER_SUBTITLE)})`,
+    `picker = FormatPicker(${args.join(", ")})`,
+  ].join("\n");
+}
+
+/**
  * The default card: greeting, an optional "June noticed…" rule, then 1-3 PostCards (the card view
- * shows consecutive PostCards as a swipeable deck).
+ * shows consecutive PostCards as a swipeable deck). With `ask`, only the format picker.
  */
 export function draftsToOpenUI(meta: CardContent): string {
+  if (meta.ask) return pickerLines(meta, meta.ask);
   const ideas = meta.drafts.filter((d) => d.status !== "killed").slice(0, MAX_CARD_IDEAS);
   const children = ["header"];
   const title = meta.preview ? PREVIEW_TITLE : cardTitle(meta.creator);
@@ -111,7 +157,9 @@ export function draftsToOpenUI(meta: CardContent): string {
     children.push(name);
     const args = [d.id, d.xText ?? "", d.igCaption ?? "", d.trend, d.why].map(olString);
     args.push(olNumber(d.score));
-    if (d.reel) args.push(olReel(d.reel));
+    const plan = cardPlan(d);
+    if (d.reel || plan) args.push(d.reel ? olReel(d.reel) : "null");
+    if (plan) args.push(olValue(plan));
     lines.push(`${name} = PostCard(${args.join(", ")})`);
   });
 

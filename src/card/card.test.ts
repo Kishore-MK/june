@@ -10,7 +10,7 @@ import {
   validateOpenUI,
 } from "@/card";
 import { PREVIEW_SUBTITLE, PREVIEW_TITLE } from "@/card/openui-lang";
-import { CARD_RESOURCE_URI } from "@/core/contracts";
+import { CARD_RESOURCE_URI, type VideoPlan } from "@/core/contracts";
 
 const ids = [
   "0b6f0d1e-3b8a-4c43-9d5e-6a1f7c2b9e01",
@@ -128,6 +128,93 @@ describe("draftsToOpenUI", () => {
     expect(
       draftsToOpenUI({ drafts: drafts(1), creator: { x: null, instagram: "june.ig" } }),
     ).toContain('CardHeader("Hey @june.ig 👋", "1 post ready for today")');
+  });
+});
+
+describe("formats (plans/13)", () => {
+  const video: VideoPlan = {
+    hook: { say: "I tried to break my own support agent.", onScreen: "Trying to break my agent" },
+    frames: { x: { aspect: "16:9", resolution: "720p" } },
+    seconds: 78,
+    beats: [
+      {
+        at: 0,
+        say: "I tried to break my own agent.",
+        show: "My face, then the chat",
+        source: "film",
+      },
+      { at: 3, say: "Attempt one: it never arrived.", show: "Screen: the chat", source: "screen" },
+      { at: 18, show: "A parcel on a doorstep", source: "ai", prompt: "Parcel, slow push-in" },
+    ],
+    ending: "A good agent knows when to say no.",
+  };
+  const pickState = {
+    default: null,
+    ask: true,
+    current: null,
+    picks: ["talking_video" as const, "demo_video" as const],
+    offerDefault: false,
+    frames: {},
+  };
+
+  it("ask emits FormatPicker and no PostCard", () => {
+    const code = draftsToOpenUI({
+      drafts: drafts(2),
+      creator,
+      ask: { suggested: "podcast_clip", why: "Your talk with Sam is trending" },
+      format: pickState,
+    });
+    expect(validateOpenUI(code)).toEqual({ ok: true });
+    const children = (parseOpenUI(code).root?.props.children ?? []) as {
+      typeName: string;
+      props: Record<string, unknown>;
+    }[];
+    expect(children.map((c) => c.typeName)).toEqual(["CardHeader", "FormatPicker"]);
+    expect(children[1]?.props).toEqual({
+      suggested: "podcast_clip",
+      why: "Your talk with Sam is trending",
+      offerDefault: false,
+      lastPick: "demo_video",
+    });
+    expect(code).not.toContain("PostCard(");
+    // No picks yet: lastPick is null.
+    const first = draftsToOpenUI({
+      drafts: [],
+      ask: { suggested: "demo_video", why: "Launch week" },
+      format: { ...pickState, picks: [] },
+    });
+    expect(first).toContain('picker = FormatPicker("demo_video", "Launch week", false, null)');
+    expect(validateOpenUI(first)).toEqual({ ok: true });
+  });
+
+  it("a video draft passes plan as PostCard's 8th argument", () => {
+    const [id] = ids;
+    const code = draftsToOpenUI({
+      drafts: [
+        {
+          id: id ?? "",
+          xText: "x",
+          trend: "evergreen",
+          why: "w",
+          score: 8,
+          format: "demo_video",
+          video,
+        },
+      ],
+      creator,
+    });
+    expect(validateOpenUI(code)).toEqual({ ok: true });
+    expect(code).toMatch(
+      /PostCard\("[^"]+", "x", "", "evergreen", "w", 8, null, \{format: "demo_video", video: \{hook: /,
+    );
+    const [card] = postCards(code);
+    expect(card?.reel).toBeNull();
+    expect(card?.plan).toEqual({ format: "demo_video", video });
+    // A text idea and an old Reel idea keep the 6/7-argument PostCard.
+    const text = draftsToOpenUI({
+      drafts: [{ id: "t", xText: "x", trend: "evergreen", why: "w", score: 5, format: "text" }],
+    });
+    expect(text).toContain('PostCard("t", "x", "", "evergreen", "w", 5)');
   });
 });
 

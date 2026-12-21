@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import type { CardMeta } from "@/core/contracts";
+import { type CardMeta, FORMATS } from "@/core/contracts";
 import {
   allowedLink,
   createActionHandler,
   type HostBridge,
   modelContextSummary,
   OPEN_DASHBOARD,
+  pickMessage,
   snippet,
   tweakMessage,
   xIntentUrl,
@@ -456,6 +457,277 @@ describe("Make this Reel (June makes it on the creator's Higgsfield account)", (
     await t.event("CopyForIG", { draftId: ID1, caption: "Reel caption", open: false });
     expect(t.copyText).toHaveBeenCalledWith("Reel caption");
     expect(t.host.openLink).not.toHaveBeenCalled();
+  });
+});
+
+describe("formats: picker, frames and Make per platform (plans/13)", () => {
+  const VIDEO_ID = "c0ffee00-1234-4abc-9def-0123456789ab";
+  const FORMAT_META: CardMeta = {
+    ...meta,
+    drafts: [
+      {
+        id: VIDEO_ID,
+        format: "demo_video",
+        xText: "I tried to break my own support agent.",
+        igCaption: "Breaking my agent, part 1",
+        trend: "evergreen",
+        why: "w",
+        score: 8,
+        status: "shown",
+        video: {
+          hook: { say: "I tried to break my agent.", onScreen: "Breaking my agent" },
+          frames: {
+            x: { aspect: "16:9", resolution: "720p" },
+            instagram: { aspect: "9:16", resolution: "720p" },
+          },
+          seconds: 60,
+          beats: [
+            { at: 0, show: "My face", source: "film" },
+            { at: 10, show: "A parcel", source: "ai", prompt: "A parcel on a doorstep" },
+          ],
+          ending: "End",
+        },
+        media: [
+          { kind: "video", url: "https://cdn.higgsfield.ai/saved.mp4", platform: "x", index: 1 },
+        ],
+      },
+    ],
+    ask: { suggested: "demo_video", why: "Launch week" },
+    format: {
+      default: null,
+      ask: true,
+      current: null,
+      picks: ["demo_video"],
+      offerDefault: false,
+      frames: {},
+    },
+  };
+
+  function formatSetup(answers: { isError?: boolean; structuredContent?: unknown }[] = []) {
+    const queue = [...answers];
+    const host = {
+      openLink: vi.fn(async () => ({})),
+      callServerTool: vi.fn(async (_p: { name: string; arguments?: Record<string, unknown> }) => {
+        const next = queue.shift() ?? {};
+        return { content: [], ...next };
+      }),
+      sendMessage: vi.fn(async () => ({})),
+      updateModelContext: vi.fn(async () => ({})),
+    } satisfies HostBridge;
+    const store = createStore({ ...initialViewState, phase: "ready", meta: FORMAT_META, code: "" });
+    let t = 0;
+    const handle = createActionHandler({
+      host,
+      store,
+      copyText: async () => true,
+      sleep: async () => {
+        t += 8000;
+      },
+      now: () => t,
+      log: () => {},
+    });
+    const event = (type: string, params: Record<string, unknown>) =>
+      handle({ type, params, humanFriendlyMessage: "" });
+    const sent = () =>
+      (host.sendMessage.mock.calls as unknown as [{ content: { text: string }[] }][]).map(
+        (c) => c[0].content[0]?.text,
+      );
+    return { host, store, event, sent };
+  }
+
+  const state = (extra: Record<string, unknown> = {}) => ({
+    default: null,
+    ask: false,
+    current: "demo_video",
+    picks: ["demo_video", "demo_video"],
+    offerDefault: false,
+    frames: {},
+    ...extra,
+  });
+
+  it("pickMessage is one line ≤ 120 chars", () => {
+    expect(pickMessage("podcast_clip")).toBe("Let's make a podcast clip.");
+    expect(pickMessage("ai_video")).toBe("Let's make an AI video.");
+    for (const f of FORMATS) {
+      const text = pickMessage(f);
+      expect(text.length).toBeLessThanOrEqual(120);
+      expect(text).not.toContain("\n");
+    }
+  });
+
+  it("a tap records the pick with june_format, then tells Claude in chat", async () => {
+    const t = formatSetup([{ structuredContent: state() }]);
+    await t.event("PickFormat", { format: "talking_video" });
+    expect(t.host.callServerTool).toHaveBeenCalledWith({
+      name: "june_format",
+      arguments: { pick: "talking_video" },
+    });
+    expect(t.sent()).toEqual(["Let's make a talking video."]);
+    expect(t.store.get().picker).toEqual({ step: "picked", format: "talking_video", offer: false });
+    // One tap per picker: a second tap does nothing.
+    await t.event("PickFormat", { format: "carousel" });
+    expect(t.host.callServerTool).toHaveBeenCalledTimes(1);
+    expect(t.host.sendMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers the default after the same format twice; Yes saves it, Not yet snoozes", async () => {
+    const yes = formatSetup([{ structuredContent: state({ offerDefault: true }) }, {}]);
+    await yes.event("PickFormat", { format: "demo_video" });
+    expect(yes.store.get().picker).toEqual({ step: "picked", format: "demo_video", offer: true });
+    await yes.event("AnswerDefault", { yes: true });
+    expect(yes.host.callServerTool).toHaveBeenLastCalledWith({
+      name: "june_format",
+      arguments: { makeDefault: true, pick: "demo_video" },
+    });
+    expect(yes.store.get().picker).toEqual({ step: "defaulted", format: "demo_video" });
+
+    const later = formatSetup([{ structuredContent: state() }, {}]);
+    // The card's own hint (offerDefault and the same format as lastPick) also offers.
+    await later.event("PickFormat", { format: "demo_video", offer: true });
+    expect(later.store.get().picker).toMatchObject({ offer: true });
+    await later.event("AnswerDefault", { yes: false });
+    expect(later.host.callServerTool).toHaveBeenLastCalledWith({
+      name: "june_format",
+      arguments: { snooze: true },
+    });
+    expect(later.store.get().picker).toEqual({ step: "snoozed", format: "demo_video" });
+
+    // Text is never offered as a default.
+    const text = formatSetup([{ structuredContent: state({ offerDefault: true }) }]);
+    await text.event("PickFormat", { format: "text", offer: true });
+    expect(text.store.get().picker).toMatchObject({ offer: false });
+  });
+
+  it("still tells Claude when june_format fails, so the creator isn't stuck", async () => {
+    const t = formatSetup([{ isError: true }]);
+    await t.event("PickFormat", { format: "carousel" });
+    expect(t.sent()).toEqual(["Let's make a carousel."]);
+    expect(t.store.get().picker).toEqual({ step: "picked", format: "carousel", offer: false });
+  });
+
+  it("Change asks Claude for a different format", async () => {
+    const t = formatSetup();
+    await t.event("ChangeFormat", {});
+    expect(t.sent()).toEqual(["Let's pick a different format."]);
+  });
+
+  it("a frame change saves the frame for this idea and updates the view", async () => {
+    const t = formatSetup([{ structuredContent: state() }]);
+    await t.event("SetFrame", {
+      draftId: "1",
+      platform: "x",
+      aspect: "9:16",
+      resolution: "1080p",
+    });
+    expect(t.host.callServerTool).toHaveBeenCalledWith({
+      name: "june_format",
+      arguments: {
+        frame: { format: "demo_video", platform: "x", aspect: "9:16", resolution: "1080p" },
+        draftId: VIDEO_ID,
+      },
+    });
+    expect(t.store.get().ideas[VIDEO_ID]?.frames).toEqual({
+      x: { aspect: "9:16", resolution: "1080p" },
+    });
+    // A refused frame keeps the old one and says why.
+    const refused = formatSetup([{ isError: true, structuredContent: undefined }]);
+    await refused.event("SetFrame", {
+      draftId: VIDEO_ID,
+      platform: "instagram",
+      aspect: "16:9",
+      resolution: "720p",
+    });
+    expect(refused.store.get().ideas[VIDEO_ID]?.frames).toBeUndefined();
+    expect(refused.store.get().ideas[VIDEO_ID]?.frameError).toBeTruthy();
+  });
+
+  it("Make checks the cost for one platform, then makes it there, polls, and keeps the media", async () => {
+    const job = (s: string, extra: Record<string, unknown> = {}) => ({
+      structuredContent: {
+        draftId: VIDEO_ID,
+        platform: "instagram",
+        kind: "video",
+        state: s,
+        credits: null,
+        seconds: 6,
+        ...extra,
+      },
+    });
+    const made = {
+      kind: "video",
+      url: "https://cdn.higgsfield.ai/ig1.mp4",
+      platform: "instagram",
+      index: 1,
+    };
+    const t = formatSetup([
+      job("estimate", { credits: 45, clips: 1 }),
+      job("queued"),
+      job("running"),
+      job("done", { media: [made] }),
+    ]);
+    await t.event("MakeMedia", { draftId: VIDEO_ID, platform: "instagram" });
+    expect(t.host.callServerTool).toHaveBeenLastCalledWith({
+      name: "june_make",
+      arguments: { draftId: VIDEO_ID, platform: "instagram", confirm: false },
+    });
+    expect(t.store.get().ideas[VIDEO_ID]?.make?.instagram).toEqual({
+      step: "confirm",
+      credits: 45,
+      count: 1,
+    });
+    await t.event("ConfirmMake", { draftId: VIDEO_ID, platform: "instagram" });
+    await vi.waitFor(() =>
+      expect(t.store.get().ideas[VIDEO_ID]?.make?.instagram?.step).toBe("done"),
+    );
+    expect(t.host.callServerTool.mock.calls.map((c) => c[0])).toEqual([
+      {
+        name: "june_make",
+        arguments: { draftId: VIDEO_ID, platform: "instagram", confirm: false },
+      },
+      { name: "june_make", arguments: { draftId: VIDEO_ID, platform: "instagram", confirm: true } },
+      { name: "june_make_status", arguments: { draftId: VIDEO_ID, platform: "instagram" } },
+      { name: "june_make_status", arguments: { draftId: VIDEO_ID, platform: "instagram" } },
+    ]);
+    expect(t.store.get().ideas[VIDEO_ID]?.make?.instagram).toEqual({
+      step: "done",
+      media: [made],
+    });
+    expect(t.store.get().ideas[VIDEO_ID]?.make?.x).toBeUndefined();
+    expect(t.host.sendMessage).not.toHaveBeenCalled();
+    // Media opens only from June's own data for this idea, never a URL from the event.
+    await t.event("OpenMedia", { draftId: VIDEO_ID, url: "https://evil.test/x.mp4", index: 1 });
+    await t.event("OpenMedia", { draftId: VIDEO_ID, platform: "instagram", index: 1 });
+    await t.event("OpenMedia", { draftId: VIDEO_ID, platform: "x", index: 1 });
+    expect(t.host.openLink.mock.calls.map((c: unknown[]) => c[0])).toEqual([
+      { url: "https://cdn.higgsfield.ai/ig1.mp4" },
+      { url: "https://cdn.higgsfield.ai/saved.mp4" },
+    ]);
+  });
+
+  it("Make offers Connect Higgsfield, and Cancel clears that platform only", async () => {
+    const t = formatSetup([
+      {
+        structuredContent: {
+          draftId: VIDEO_ID,
+          platform: "x",
+          kind: "video",
+          state: "needs_connect",
+          credits: null,
+          seconds: null,
+          needsConnect: "higgsfield",
+          url: "https://june.example.com/dashboard",
+        },
+      },
+    ]);
+    await t.event("MakeMedia", { draftId: VIDEO_ID, platform: "x" });
+    expect(t.store.get().ideas[VIDEO_ID]?.make?.x).toEqual({
+      step: "connect",
+      url: "https://june.example.com/dashboard",
+    });
+    await t.event("ConnectHiggsfield", { draftId: VIDEO_ID, platform: "x" });
+    expect(t.host.openLink).toHaveBeenCalledWith({ url: "https://june.example.com/dashboard" });
+    await t.event("CancelMake", { draftId: VIDEO_ID, platform: "x" });
+    expect(t.store.get().ideas[VIDEO_ID]?.make?.x).toBeUndefined();
   });
 });
 
