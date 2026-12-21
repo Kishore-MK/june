@@ -1,71 +1,88 @@
-/* June: shared "soft social" tokens and base styles. Page styles live in CSS modules under src/site/.
-   Tokens match the card and the /authorize page. System fonts only; nothing is downloaded. */
+/* June: monochrome design tokens and base styles (spec: plans/12-monochrome-design.md).
+   Page styles live in CSS modules under src/site/. The card (ui/) and /authorize copy these values.
+   System fonts only; nothing is downloaded. */
 
 :root {
   color-scheme: light dark;
 
-  --canvas: linear-gradient(160deg, #fff3ec 0%, #f7f0ff 52%, #eef5ff 100%);
-  --canvas-solid: #fff3ec;
+  /* Neutral grey scale. No hue anywhere. */
+  --bg: #f2f2f2;
   --surface: #ffffff;
-  --surface-2: #f6f3fa;
-  --ink: #17151f;
-  --ink-soft: #6e6a7c;
-  --hairline: rgb(23 21 31 / 6%);
+  --surface-2: #f7f7f7;
+  --fill: #ebebeb;
+  --line: #e3e3e3;
+  --ink: #0a0a0a;
+  --ink-2: #3a3a3a;
+  --muted: #6b6b6b;
+  --faint: #a3a3a3;
 
-  --pill: #17151f;
-  --pill-ink: #ffffff;
-  --link: #c2410c;
+  /* The one inverted (black) surface per screen: hero stat, primary button, active pill. */
+  --invert: #0a0a0a;
+  --invert-2: #1f1f1f;
+  --invert-ink: #ffffff;
+  --invert-muted: #a3a3a3;
 
-  --sun: linear-gradient(135deg, #ff8a4c, #ff5e8a);
-  --ig: linear-gradient(90deg, #f58529, #dd2a7b, #8134af);
+  --radius-xl: 28px;
+  --radius-lg: 20px;
+  --radius-md: 14px;
+  --radius-sm: 10px;
+  --radius-pill: 999px;
 
-  --hot-bg: #ffe8dc;
-  --hot: #c2410c;
-  --steady-bg: #e7f6ec;
-  --steady: #15803d;
-  --info-bg: #eee9ff;
-  --info: #5b45c9;
-
-  --radius-canvas: 28px;
-  --radius-card: 24px;
-  --shadow: 0 1px 2px rgb(40 30 80 / 4%), 0 12px 32px -8px rgb(80 60 140 / 14%);
-  --shadow-lift: 0 2px 4px rgb(40 30 80 / 5%), 0 24px 56px -16px rgb(80 60 140 / 26%);
+  --shadow-pop: 0 1px 2px rgb(0 0 0 / 4%), 0 8px 24px -12px rgb(0 0 0 / 18%);
 
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --pop: cubic-bezier(0.34, 1.56, 0.64, 1);
 
-  --font-body:
-    ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-accent: ui-serif, "New York", "Iowan Old Style", Georgia, serif;
+  --font:
+    "SF Pro Display", "SF Pro Text", -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI",
+    "Helvetica Neue", Helvetica, Arial, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
-  --page-max: 1120px;
-  --gutter: clamp(1.25rem, 5vw, 3rem);
+  --page-max: 1200px;
+  --gutter: clamp(1.25rem, 4vw, 2.5rem);
+
+  /* Legacy names, mapped to the monochrome scale until every page is rebuilt. Do not use in new code. */
+  --canvas: var(--bg);
+  --canvas-solid: var(--bg);
+  --ink-soft: var(--muted);
+  --hairline: var(--line);
+  --pill: var(--invert);
+  --pill-ink: var(--invert-ink);
+  --link: var(--ink);
+  --sun: var(--invert);
+  --ig: var(--invert);
+  --hot-bg: var(--fill);
+  --hot: var(--ink);
+  --steady-bg: var(--fill);
+  --steady: var(--ink);
+  --info-bg: var(--fill);
+  --info: var(--ink);
+  --radius-canvas: var(--radius-xl);
+  --radius-card: var(--radius-lg);
+  --shadow: none;
+  --shadow-lift: var(--shadow-pop);
+  --pop: var(--ease);
+  --font-body: var(--font);
+  --font-accent: var(--font);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --canvas: linear-gradient(160deg, #1e1826 0%, #191a2b 55%, #141b2a 100%);
-    --canvas-solid: #1e1826;
-    --surface: #24212f;
-    --surface-2: #2c2939;
-    --ink: #f5f3fa;
-    --ink-soft: #a7a2b8;
-    --hairline: rgb(245 243 250 / 8%);
+    --bg: #0a0a0a;
+    --surface: #151515;
+    --surface-2: #1b1b1b;
+    --fill: #232323;
+    --line: #2a2a2a;
+    --ink: #f5f5f5;
+    --ink-2: #d4d4d4;
+    --muted: #9a9a9a;
+    --faint: #5e5e5e;
 
-    --pill: #f5f3fa;
-    --pill-ink: #17151f;
-    --link: #ffa27a;
+    --invert: #f5f5f5;
+    --invert-2: #e0e0e0;
+    --invert-ink: #0a0a0a;
+    --invert-muted: #5e5e5e;
 
-    --hot-bg: rgb(255 138 76 / 18%);
-    --hot: #ffb48a;
-    --steady-bg: rgb(34 197 94 / 18%);
-    --steady: #86efac;
-    --info-bg: rgb(124 104 238 / 22%);
-    --info: #cfc4ff;
-
-    --shadow: 0 1px 2px rgb(0 0 0 / 30%), 0 16px 40px -12px rgb(0 0 0 / 55%);
-    --shadow-lift: 0 2px 4px rgb(0 0 0 / 30%), 0 28px 60px -18px rgb(0 0 0 / 65%);
+    --shadow-pop: 0 1px 2px rgb(0 0 0 / 40%), 0 12px 32px -12px rgb(0 0 0 / 70%);
   }
 }
 
@@ -78,15 +95,16 @@
 html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
-  background: var(--canvas-solid);
+  background: var(--bg);
 }
 
 body {
   margin: 0;
   min-height: 100vh;
-  background: var(--canvas);
+  background: var(--bg);
   color: var(--ink);
-  font: 400 1.0625rem / 1.55 var(--font-body);
+  font: 400 1rem / 1.5 var(--font);
+  font-feature-settings: "ss01", "cv11";
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -107,9 +125,9 @@ blockquote {
 h1,
 h2,
 h3 {
-  font-weight: 700;
-  letter-spacing: -0.025em;
-  line-height: 1.12;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  line-height: 1.05;
   text-wrap: balance;
 }
 
@@ -133,12 +151,12 @@ button {
 }
 
 :focus-visible {
-  outline: 3px solid #ff6f7d;
+  outline: 2px solid var(--ink);
   outline-offset: 3px;
-  border-radius: 12px;
+  border-radius: var(--radius-sm);
 }
 
 ::selection {
-  background: #ffd9c7;
-  color: #17151f;
+  background: var(--ink);
+  color: var(--bg);
 }
