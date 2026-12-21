@@ -1,7 +1,7 @@
 /**
  * June's OpenUI component library. The model (through june_ui_guide) and draftsToOpenUI write
  * OpenUI Lang against it; <Renderer library={juneLibrary}> draws it inside the MCP App.
- * Look and flow: plans/11-experience.md ("soft social").
+ * Flow: plans/11-experience.md. Look: plans/12-monochrome-design.md (grey scale, no emoji).
  *
  * Props key order is the positional argument order in OpenUI Lang, so never reorder keys:
  * src/card/generated/openui.ts (prompt + JSON schema) is generated from this file, and a test
@@ -30,7 +30,7 @@ import {
 import { z } from "zod";
 import { juneActions, type RuleDecision, type TweakHow } from "./actions";
 import { useCardView } from "./card-context";
-import { Check, ChevronRight, InstagramLogo, Sparkle, XLogo } from "./icons";
+import { ChevronRight, InstagramLogo, Person, TrendUp, XLogo } from "./icons";
 
 /** One custom-action step, in the plan shape the renderer runs (`{ steps: [...] }`). */
 export function actionPlan(name: string, params: Record<string, unknown>): ActionPlan {
@@ -53,12 +53,26 @@ export function scoreTone(score: number): "hot" | "warm" | "cool" {
   return "cool";
 }
 
-/** The vibe pill that replaces the numeric score (plans/11-experience.md). */
+/** The words that replace the numeric score (plans/11-experience.md). */
 export function vibe(score: number): string {
   const tone = scoreTone(score);
-  if (tone === "hot") return "🔥 Hot pick";
-  if (tone === "warm") return "✨ Solid";
-  return "🌱 Worth a try";
+  if (tone === "hot") return "Hot pick";
+  if (tone === "warm") return "Solid";
+  return "Worth a try";
+}
+
+const PICTOGRAPH =
+  /\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*|[\uFE0F\u200D]/gu;
+
+/**
+ * Card chrome the model or server writes (greeting, labels, button text) without emoji: the card is
+ * monochrome (plans/12-monochrome-design.md). Never used on post text, which the creator copies.
+ */
+export function plain(text: string): string {
+  return text
+    .replace(PICTOGRAPH, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
 }
 
 export function isEvergreen(topic: string): boolean {
@@ -131,39 +145,21 @@ const Stack = defineComponent({
   },
 });
 
-/** Renders "ready" in the serif italic accent, the one styled word on the card. */
-function withAccent(text: string): ReactNode {
-  const at = text.indexOf("ready");
-  if (at < 0) return text;
-  return (
-    <>
-      {text.slice(0, at)}
-      <em className="jn-serif">ready</em>
-      {text.slice(at + 5)}
-    </>
-  );
-}
-
 const CardHeader = defineComponent({
   name: "CardHeader",
   description:
-    'The greeting at the top, e.g. "Hey @maya 👋", with a short subline such as "3 posts ready for today". Put it first.',
+    'The greeting at the top, e.g. "Hey @maya", with a short subline such as "3 posts ready for today". Put it first.',
   props: z.object({
     title: z.string(),
     subtitle: z.string().optional(),
   }),
   component: ({ props }) => {
     const { cleared } = useCardView();
-    const sub = cleared ? "All caught up for today" : props.subtitle;
+    const sub = plain(cleared ? "All caught up for today" : (props.subtitle ?? ""));
     return (
       <header className="jn-hello">
-        <span className="jn-sun" aria-hidden>
-          <Sparkle width={18} height={18} />
-        </span>
-        <div className="jn-hello__text">
-          <h2 className="jn-hello__title">{props.title}</h2>
-          {sub ? <p className="jn-hello__sub">{withAccent(sub)}</p> : null}
-        </div>
+        <h2 className="jn-hello__title">{plain(props.title)}</h2>
+        {sub ? <p className="jn-hello__sub">{sub}</p> : null}
       </header>
     );
   },
@@ -178,28 +174,28 @@ const Text = defineComponent({
     tone: z.enum(["body", "muted", "label"]).optional(),
   }),
   component: ({ props }) => (
-    <p className={cx("jn-text", `jn-text--${props.tone ?? "body"}`)}>{props.text}</p>
+    <p className={cx("jn-text", `jn-text--${props.tone ?? "body"}`)}>{plain(props.text)}</p>
   ),
 });
 
 // ---------- Small pieces ----------
 
+function trendLabel(topic: string): string {
+  return isEvergreen(topic) ? "Evergreen" : topic;
+}
+
 function TrendChipView({ topic, heat }: { topic: string; heat?: number | null }) {
-  const evergreen = isEvergreen(topic);
   return (
-    <span
-      className={cx("jn-chip", evergreen ? "jn-chip--steady" : "jn-chip--hot")}
-      title={heat != null ? `${topic} · heat ${Math.round(heat)}` : topic}
-    >
-      <span aria-hidden>{evergreen ? "🌱" : "🔥"}</span>
-      <span className="jn-chip__label">{evergreen ? "Evergreen" : topic}</span>
+    <span className="jn-trend" title={heat != null ? `${topic} · heat ${Math.round(heat)}` : topic}>
+      <TrendUp width={15} height={15} />
+      <span className="jn-trend__label">{trendLabel(topic)}</span>
     </span>
   );
 }
 
 const TrendChip = defineComponent({
   name: "TrendChip",
-  description: 'The trend an idea rides, e.g. "#homecafe". "evergreen" shows 🌱 Evergreen.',
+  description: 'The trend an idea rides, e.g. "#homecafe". "evergreen" shows Evergreen.',
   props: z.object({
     topic: z.string(),
     heat: z.number().optional(),
@@ -209,24 +205,19 @@ const TrendChip = defineComponent({
 
 function VibeView({ score }: { score: number }) {
   const value = Math.max(0, Math.min(10, Math.round(score)));
-  const tone = scoreTone(value);
   return (
-    <span
-      className={cx(
-        "jn-chip",
-        `jn-chip--${tone === "hot" ? "hot" : tone === "warm" ? "info" : "steady"}`,
-      )}
-      role="img"
-      aria-label={`${vibe(value).slice(3)}: score ${value} out of 10`}
-    >
+    <span className="jn-vibe" role="img" aria-label={`${vibe(value)}: score ${value} out of 10`}>
       {vibe(value)}
+      <span className="jn-vibe__bar" aria-hidden>
+        <span style={{ width: `${value * 10}%` }} />
+      </span>
     </span>
   );
 }
 
 const ScoreBadge = defineComponent({
   name: "ScoreBadge",
-  description: "June's 1-10 confidence, shown as a vibe: 🔥 Hot pick, ✨ Solid or 🌱 Worth a try.",
+  description: "June's 1-10 confidence, shown as Hot pick, Solid or Worth a try with a thin bar.",
   props: z.object({ score: z.number() }),
   component: ({ props }) => <VibeView score={props.score} />,
 });
@@ -280,7 +271,7 @@ const Button = defineComponent({
         disabled={streaming || preview}
         onClick={() => void trigger(props.label, undefined, props.action as ActionPlan | undefined)}
       >
-        {props.label}
+        {plain(props.label)}
       </Pill>
     );
   },
@@ -313,14 +304,14 @@ function CopyBox({ text }: { text: string }) {
   );
 }
 
-function initialOf(handle: string | null): string {
+function initialOf(handle: string | null): ReactNode {
   const letter = handle?.match(/[a-z0-9]/i)?.[0];
-  return letter ? letter.toUpperCase() : "✦";
+  return letter ? letter.toUpperCase() : <Person width={16} height={16} />;
 }
 
 const REWRITE_LABEL: Record<TweakHow, string> = {
-  spicier: "Rewriting… 🌶️",
-  shorter: "Making it shorter… ✂️",
+  spicier: "Making it spicier…",
+  shorter: "Making it shorter…",
 };
 
 function PostCardView(props: {
@@ -413,18 +404,27 @@ function PostCardView(props: {
         ) : null}
         {rewriting && state.tweaked ? (
           <p className="jn-rewriting" role="status">
+            <span className="jn-sdot jn-sdot--outline" aria-hidden />
             {REWRITE_LABEL[state.tweaked]}
           </p>
         ) : null}
       </div>
 
-      <div className="jn-idea__meta">
-        <TrendChipView topic={props.trend} />
-        {onX && xLength > X_COUNT_FROM ? (
-          <span className={cx("jn-count", xLength > 280 && "is-over")}>{xLength}/280</span>
+      <dl className="jn-facts">
+        <dt>Trend</dt>
+        <dd title={props.trend}>
+          <span className="jn-facts__trend">{trendLabel(props.trend)}</span>
+          {onX && xLength > X_COUNT_FROM ? (
+            <span className={cx("jn-count", xLength > 280 && "is-over")}>{xLength}/280</span>
+          ) : null}
+        </dd>
+        {props.why ? (
+          <>
+            <dt>Why</dt>
+            <dd className="jn-why">{props.why}</dd>
+          </>
         ) : null}
-      </div>
-      {props.why ? <p className="jn-why">💡 {props.why}</p> : null}
+      </dl>
 
       <div className="jn-idea__actions">
         {!onX && state.copied === "manual" ? <CopyBox text={props.igCaption} /> : null}
@@ -436,12 +436,10 @@ function PostCardView(props: {
             onClick={() => fire("PostOnX", { draftId: props.draftId, text: props.xText })}
           >
             {state.opened ? (
-              <>
-                <Check width={17} height={17} /> Opened in X
-              </>
+              "Opened in X"
             ) : (
               <>
-                Post on <XLogo width={15} height={15} />
+                Open in <XLogo width={15} height={15} />
               </>
             )}
           </Pill>
@@ -452,13 +450,7 @@ function PostCardView(props: {
             done={state.copied === "ok"}
             onClick={() => fire("CopyForIG", { draftId: props.draftId, caption: props.igCaption })}
           >
-            {state.copied === "ok" ? (
-              <>
-                <Check width={17} height={17} /> Copied, paste it in Instagram
-              </>
-            ) : (
-              "Copy & open Instagram"
-            )}
+            {state.copied === "ok" ? "Copied. Paste it in Instagram" : "Copy for Instagram"}
           </Pill>
         )}
         {onX && state.opened ? (
@@ -472,7 +464,7 @@ function PostCardView(props: {
             done={state.tweaked === "spicier"}
             onClick={() => tweak("spicier")}
           >
-            🌶️ Spicier
+            Spicier
           </Pill>
           <Pill
             variant="soft"
@@ -480,7 +472,7 @@ function PostCardView(props: {
             done={state.tweaked === "shorter"}
             onClick={() => tweak("shorter")}
           >
-            ✂️ Shorter
+            Shorter
           </Pill>
           <Pill
             variant="soft"
@@ -488,7 +480,7 @@ function PostCardView(props: {
             label="Skip this idea"
             onClick={() => fire("KillIdea", { draftId: props.draftId })}
           >
-            👋 Skip
+            Skip
           </Pill>
         </div>
       </div>
@@ -499,7 +491,7 @@ function PostCardView(props: {
 const PostCard = defineComponent({
   name: "PostCard",
   description:
-    "One ready-to-post idea, shown like the real post, with X and Instagram tabs, a vibe pill, the trend and why, plus Post on X / Copy & open Instagram / Spicier / Shorter / Skip built in.",
+    "One ready-to-post idea, shown like the real post, with X and Instagram tabs, how strong it is, the trend and why, plus Open in X / Copy for Instagram / Spicier / Shorter / Skip built in.",
   props: z.object({
     draftId: z.string(),
     xText: z.string(),
@@ -584,7 +576,7 @@ function DeckView({
     e.preventDefault();
   };
 
-  // Every idea skipped: the deck leaves; the card shows "All clear ✨" (App.tsx).
+  // Every idea skipped: the deck leaves; the card shows "All clear" (App.tsx).
   if (count === 0) return null;
 
   return (
@@ -643,7 +635,8 @@ function DeckView({
       ) : null}
       {toast ? (
         <p className="jn-toast" role="status">
-          👋 Skipped
+          <span className="jn-sdot jn-sdot--outline" aria-hidden />
+          Skipped
         </p>
       ) : null}
     </section>
@@ -671,9 +664,7 @@ function RuleProposalView({ observationKey, text }: { observationKey: string; te
     return (
       <section className="jn-rule is-done" aria-live="polite">
         <p className="jn-rule__done">
-          <span className="jn-tick" aria-hidden>
-            <Check width={14} height={14} />
-          </span>
+          <span className={cx("jn-sdot", state === "rejected" && "jn-sdot--outline")} aria-hidden />
           {RULE_DONE[state]}
         </p>
       </section>
@@ -681,11 +672,16 @@ function RuleProposalView({ observationKey, text }: { observationKey: string; te
   }
   return (
     <section className="jn-rule" aria-live="polite" aria-busy={busy}>
-      <p className="jn-rule__eyebrow">💡 June noticed</p>
+      <p className="jn-rule__eyebrow">June noticed</p>
       <p className="jn-rule__text">{text}</p>
-      {state === "error" ? <p className="jn-rule__error">Couldn't save that. Try again.</p> : null}
+      {state === "error" ? (
+        <p className="jn-rule__error">
+          <span className="jn-sdot jn-sdot--outline" aria-hidden />
+          Couldn't save that. Try again.
+        </p>
+      ) : null}
       <div className="jn-rule__actions">
-        <Pill variant="primary" disabled={disabled} onClick={() => answer("accept")}>
+        <Pill variant="soft" disabled={disabled} onClick={() => answer("accept")}>
           {busy ? "Saving…" : "Keep it"}
         </Pill>
         <Pill variant="ghost" disabled={disabled} onClick={() => answer("reject")}>

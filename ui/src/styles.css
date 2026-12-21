@@ -1,58 +1,65 @@
 /*
- * June card styles: "soft social" (plans/11-experience.md). A pastel canvas, white borderless
- * cards, pills, emoji labels and a rounded system font. No grey boxes, no 1px grey borders.
- * Dark tokens key off data-theme (main.tsx sets it from the OS, then from the host).
+ * June card styles: monochrome (plans/12-monochrome-design.md). Grey scale only, flat white cards
+ * on a grey canvas, one black element per idea (its primary action), status shown with words and
+ * filled/outline dots. The card can't read app/globals.css, so the tokens are copied here.
+ * Dark tokens key off data-theme (main.tsx sets it from the OS, then from Claude's host context);
+ * prefers-color-scheme covers the moment before the script runs.
  */
 
 :root {
   color-scheme: light dark;
-  --jn-canvas: linear-gradient(160deg, #fff3ec 0%, #f7f0ff 52%, #eef5ff 100%);
-  --jn-surface: #ffffff;
-  --jn-ink: #17151f;
-  --jn-ink-soft: #6e6a7c;
-  --jn-hairline: rgb(23 21 31 / 0.06);
-  --jn-soft: rgb(110 80 200 / 0.07);
-  --jn-soft-2: rgb(110 80 200 / 0.12);
-  --jn-primary-bg: #17151f;
-  --jn-primary-ink: #ffffff;
-  --jn-hot-bg: #ffe8dc;
-  --jn-hot: #c2410c;
-  --jn-steady-bg: #e7f6ec;
-  --jn-steady: #15803d;
-  --jn-info-bg: #eee9ff;
-  --jn-info: #5b45c9;
-  --jn-skel-a: #f6eefc;
-  --jn-skel-b: #ffe9df;
-  --jn-shadow: 0 1px 2px rgb(40 30 80 / 0.04), 0 12px 32px -8px rgb(80 60 140 / 0.14);
-  --jn-sun: linear-gradient(135deg, #ff8a4c, #ff5e8a);
-  --jn-ig: linear-gradient(90deg, #f58529, #dd2a7b, #8134af);
-  --jn-ring: #8b6cf6;
-  --jn-font: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --jn-serif: ui-serif, "New York", "Iowan Old Style", Georgia, serif;
-  --jn-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --jn-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --bg: #f2f2f2;
+  --surface: #ffffff;
+  --surface-2: #f7f7f7;
+  --fill: #ebebeb;
+  --line: #e3e3e3;
+  --ink: #0a0a0a;
+  --ink-2: #3a3a3a;
+  --muted: #6b6b6b;
+  --faint: #a3a3a3;
+  --invert: #0a0a0a;
+  --invert-ink: #ffffff;
+  --card-border: transparent;
+  --radius-xl: 28px;
+  --radius-lg: 20px;
+  --radius-md: 14px;
+  --radius-pill: 999px;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --font:
+    "SF Pro Text", -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", "Helvetica Neue",
+    Helvetica, Arial, sans-serif;
 }
 
 :root[data-theme="dark"] {
-  --jn-canvas: linear-gradient(160deg, #1e1826 0%, #191a2b 55%, #141b2a 100%);
-  --jn-surface: #24212f;
-  --jn-ink: #f5f3fa;
-  --jn-ink-soft: #a7a2b8;
-  --jn-hairline: rgb(245 243 250 / 0.07);
-  --jn-soft: rgb(245 243 250 / 0.07);
-  --jn-soft-2: rgb(245 243 250 / 0.12);
-  --jn-primary-bg: #ffffff;
-  --jn-primary-ink: #17151f;
-  --jn-hot-bg: rgb(255 138 76 / 0.18);
-  --jn-hot: #ffb48a;
-  --jn-steady-bg: rgb(74 222 128 / 0.16);
-  --jn-steady: #86efac;
-  --jn-info-bg: rgb(167 139 250 / 0.18);
-  --jn-info: #c4b5fd;
-  --jn-skel-a: #2d2939;
-  --jn-skel-b: #382a3a;
-  --jn-shadow: 0 1px 2px rgb(0 0 0 / 0.2), 0 12px 32px -8px rgb(0 0 0 / 0.45);
-  --jn-ring: #c4b5fd;
+  --bg: #0a0a0a;
+  --surface: #151515;
+  --surface-2: #1b1b1b;
+  --fill: #232323;
+  --line: #2a2a2a;
+  --ink: #f5f5f5;
+  --ink-2: #d4d4d4;
+  --muted: #9a9a9a;
+  --faint: #5e5e5e;
+  --invert: #ffffff;
+  --invert-ink: #0a0a0a;
+  --card-border: #2a2a2a;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --bg: #0a0a0a;
+    --surface: #151515;
+    --surface-2: #1b1b1b;
+    --fill: #232323;
+    --line: #2a2a2a;
+    --ink: #f5f5f5;
+    --ink-2: #d4d4d4;
+    --muted: #9a9a9a;
+    --faint: #5e5e5e;
+    --invert: #ffffff;
+    --invert-ink: #0a0a0a;
+    --card-border: #2a2a2a;
+  }
 }
 
 * {
@@ -66,8 +73,8 @@ body {
 }
 
 body {
-  font-family: var(--jn-font);
-  color: var(--jn-ink);
+  font-family: var(--font);
+  color: var(--ink);
   font-size: 15px;
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
@@ -91,16 +98,16 @@ h2 {
 .jn-root {
   position: relative;
   width: 100%;
-  padding: 18px 16px 20px;
-  border-radius: 28px;
-  background: var(--jn-canvas);
+  padding: 20px 16px;
+  border-radius: var(--radius-xl);
+  background: var(--bg);
   overflow: hidden;
 }
 
 .jn-root[data-display-mode="fullscreen"] {
   min-height: 100vh;
   border-radius: 0;
-  padding: 28px max(16px, calc(50% - 360px)) 40px;
+  padding: 32px max(16px, calc(50% - 360px)) 40px;
 }
 
 .jn-corner {
@@ -113,10 +120,13 @@ h2 {
   width: 44px;
   height: 44px;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: transparent;
-  color: var(--jn-ink-soft);
+  color: var(--muted);
   cursor: pointer;
+  transition:
+    background-color 180ms var(--ease),
+    color 180ms var(--ease);
 }
 
 .jn-stack {
@@ -142,71 +152,26 @@ h2 {
   gap: 20px;
 }
 
-/* Enter: rise 12px + fade, 70ms stagger. */
-.jn-root > .jn-stack > * {
-  animation: jn-rise 420ms var(--jn-ease) both;
-}
-
-.jn-root > .jn-stack > :nth-child(2) {
-  animation-delay: 70ms;
-}
-
-.jn-root > .jn-stack > :nth-child(3) {
-  animation-delay: 140ms;
-}
-
-.jn-root > .jn-stack > :nth-child(n + 4) {
-  animation-delay: 210ms;
-}
-
 /* ---------- Greeting ---------- */
 
 .jn-hello {
   display: flex;
-  align-items: center;
-  gap: 12px;
-  padding-right: 40px;
-}
-
-.jn-sun {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 42px;
-  height: 42px;
-  border-radius: 999px;
-  background: var(--jn-sun);
-  color: #fff;
-  box-shadow: 0 6px 16px -6px rgb(255 94 138 / 0.6);
-}
-
-.jn-sun.is-pulsing {
-  animation: jn-breathe 1.6s var(--jn-ease) infinite;
-}
-
-.jn-hello__text {
-  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+  padding: 2px 44px 2px 4px;
 }
 
 .jn-hello__title {
   font-size: 22px;
   font-weight: 600;
   line-height: 1.2;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
   overflow-wrap: anywhere;
 }
 
 .jn-hello__sub {
-  margin-top: 2px;
-  color: var(--jn-ink-soft);
-  font-size: 15px;
-}
-
-.jn-serif {
-  font-family: var(--jn-serif);
-  font-style: italic;
-  font-size: 1.12em;
-  color: var(--jn-ink);
+  color: var(--muted);
+  font-size: 14px;
 }
 
 .jn-text {
@@ -215,51 +180,84 @@ h2 {
 }
 
 .jn-text--muted {
-  color: var(--jn-ink-soft);
+  color: var(--muted);
   font-size: 14px;
 }
 
 .jn-text--label {
-  margin-top: 4px;
+  margin-top: 6px;
+  padding-left: 4px;
+  color: var(--muted);
   font-size: 13px;
-  font-weight: 600;
-  color: var(--jn-ink-soft);
+  font-weight: 500;
 }
 
-/* ---------- Chips ---------- */
+/* ---------- Trend and strength (plain text, no tinted pills) ---------- */
 
-.jn-chip {
+.jn-trend {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   min-width: 0;
   max-width: 100%;
-  height: 28px;
-  padding: 0 11px;
-  border-radius: 999px;
+  color: var(--ink-2);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
   white-space: nowrap;
 }
 
-.jn-chip__label {
+.jn-trend svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.jn-trend__label {
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.jn-chip--hot {
-  background: var(--jn-hot-bg);
-  color: var(--jn-hot);
+.jn-vibe {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
 }
 
-.jn-chip--steady {
-  background: var(--jn-steady-bg);
-  color: var(--jn-steady);
+/* A thin bar out of 10, in the spirit of the Threads insights bars. */
+.jn-vibe__bar {
+  position: relative;
+  width: 36px;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--fill);
+  overflow: hidden;
 }
 
-.jn-chip--info {
-  background: var(--jn-info-bg);
-  color: var(--jn-info);
+.jn-vibe__bar > span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: var(--ink);
+}
+
+/* ---------- Status dots (filled = done, outline = in progress / passed) ---------- */
+
+.jn-sdot {
+  flex: none;
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: currentColor;
+}
+
+.jn-sdot--outline {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px currentColor;
 }
 
 /* ---------- Buttons ---------- */
@@ -268,85 +266,96 @@ h2 {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  gap: 8px;
   min-height: 44px;
   padding: 0 18px;
-  border: 0;
-  border-radius: 999px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
   font-size: 15px;
   font-weight: 600;
   line-height: 1.2;
   cursor: pointer;
   user-select: none;
   transition:
-    transform 120ms var(--jn-ease),
-    background-color 240ms var(--jn-ease),
-    color 240ms var(--jn-ease),
-    opacity 240ms var(--jn-ease);
+    transform 150ms var(--ease),
+    background-color 200ms var(--ease),
+    border-color 200ms var(--ease),
+    color 200ms var(--ease),
+    opacity 200ms var(--ease);
 }
 
 .jn-btn:active {
-  transform: scale(0.96);
+  transform: scale(0.97);
 }
 
 .jn-btn:disabled {
   cursor: default;
-  opacity: 0.45;
+  opacity: 0.4;
 }
 
 .jn-btn svg {
   flex: none;
 }
 
-.jn-btn--primary {
-  background: var(--jn-primary-bg);
-  color: var(--jn-primary-ink);
-}
-
+/* Primary: the one black thing. */
+.jn-btn--primary,
 .jn-btn--ig {
-  background: var(--jn-ig);
-  color: #fff;
+  background: var(--invert);
+  color: var(--invert-ink);
 }
 
+/* Secondary: outline pill. */
 .jn-btn--soft {
-  background: var(--jn-soft);
-  color: var(--jn-ink);
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--ink);
 }
 
+/* Tertiary: text only. */
 .jn-btn--ghost {
   background: transparent;
-  color: var(--jn-ink-soft);
+  color: var(--muted);
 }
 
+/* Done: no colour, the pill goes outline and a filled dot says it happened. */
 .jn-btn.is-done {
-  background: var(--jn-steady-bg);
-  color: var(--jn-steady);
-  animation: jn-pop 240ms var(--jn-pop);
+  background: var(--surface);
+  border-color: var(--ink);
+  color: var(--ink);
 }
 
-.jn-btn--soft.is-done {
-  background: var(--jn-info-bg);
-  color: var(--jn-info);
+.jn-btn.is-done::before {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: currentColor;
 }
 
 @media (hover: hover) {
+  .jn-btn--primary:hover:not(:disabled, .is-done),
+  .jn-btn--ig:hover:not(:disabled, .is-done) {
+    opacity: 0.86;
+  }
+
   .jn-btn--soft:hover:not(:disabled, .is-done) {
-    background: var(--jn-soft-2);
+    border-color: var(--faint);
   }
 
   .jn-btn--ghost:hover:not(:disabled) {
-    background: var(--jn-soft);
-    color: var(--jn-ink);
+    background: var(--fill);
+    color: var(--ink);
   }
 
   .jn-corner:hover {
-    background: var(--jn-soft);
-    color: var(--jn-ink);
+    background: var(--fill);
+    color: var(--ink);
   }
 }
 
 .jn-root :is(button, textarea):focus-visible {
-  outline: 2px solid var(--jn-ring);
+  outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
 
@@ -355,25 +364,25 @@ h2 {
 .jn-idea {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
   min-width: 0;
   height: 100%;
-  padding: 16px 18px 18px;
-  border-radius: 24px;
-  background: var(--jn-surface);
-  box-shadow: var(--jn-shadow);
+  padding: 14px 20px 20px;
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
   transition:
-    transform 280ms var(--jn-ease),
-    opacity 280ms var(--jn-ease);
+    transform 280ms var(--ease),
+    opacity 280ms var(--ease);
 }
 
 .jn-idea[hidden] {
   display: none;
 }
 
-/* Skip: fly out with a slight rotate. */
+/* Skip: slide out to the left and fade. */
 .jn-idea.is-gone {
-  transform: translate(-115%, -6px) rotate(-7deg);
+  transform: translateX(-110%);
   opacity: 0;
   pointer-events: none;
 }
@@ -383,15 +392,16 @@ h2 {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin: -6px 0 -4px -4px;
+  margin: 0 0 -4px -6px;
 }
 
+/* Platform switch: a small segmented control on a grey track, never black. */
 .jn-tabs {
   display: flex;
   min-width: 0;
 }
 
-/* 44px tap target, the visible pill is drawn by ::before. */
+/* 44px tap target; the visible segment is drawn by ::before. */
 .jn-tab {
   position: relative;
   isolation: isolate;
@@ -399,15 +409,15 @@ h2 {
   align-items: center;
   gap: 6px;
   min-height: 44px;
-  padding: 0 13px;
+  padding: 0 12px;
   border: 0;
   background: none;
-  color: var(--jn-ink-soft);
+  color: var(--muted);
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
-  transition: color 240ms var(--jn-ease);
+  transition: color 200ms var(--ease);
 }
 
 .jn-tab--icon {
@@ -419,31 +429,32 @@ h2 {
 .jn-tab::before {
   content: "";
   position: absolute;
-  inset: 6px 2px;
+  inset: 7px 1px;
   z-index: -1;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: transparent;
-  transition: background-color 240ms var(--jn-ease);
+  transition: background-color 200ms var(--ease);
 }
 
 .jn-tab.is-on {
-  color: var(--jn-primary-ink);
+  color: var(--ink);
+  font-weight: 600;
 }
 
 .jn-tab.is-on::before {
-  background: var(--jn-primary-bg);
+  background: var(--fill);
 }
 
 @media (hover: hover) {
-  .jn-tab:not(.is-on):hover::before {
-    background: var(--jn-soft);
+  .jn-tab:not(.is-on):hover {
+    color: var(--ink);
   }
 }
 
 .jn-idea__who {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   min-width: 0;
 }
 
@@ -451,13 +462,13 @@ h2 {
   flex: none;
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 999px;
-  background: var(--jn-sun);
-  color: #fff;
-  font-size: 15px;
-  font-weight: 700;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-pill);
+  background: var(--fill);
+  color: var(--ink-2);
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .jn-idea__handle {
@@ -465,13 +476,14 @@ h2 {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
 }
 
 .jn-idea__when {
   flex: none;
-  color: var(--jn-ink-soft);
+  margin-left: -4px;
+  color: var(--muted);
   font-size: 13px;
 }
 
@@ -483,8 +495,9 @@ h2 {
 }
 
 .jn-idea__text {
-  font-size: 17px;
+  font-size: 16px;
   line-height: 1.5;
+  letter-spacing: -0.005em;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -496,30 +509,22 @@ h2 {
   overflow: hidden;
 }
 
-/* Rewriting: the idea's text shimmers while Claude works on it. */
+/* Rewriting: the idea's text breathes while Claude works on it. */
 .jn-idea.is-rewriting .jn-idea__text {
-  color: transparent;
-  background:
-    linear-gradient(
-      100deg,
-      var(--jn-ink) 0%,
-      var(--jn-ink) 38%,
-      #ff8a4c 46%,
-      #b48cff 54%,
-      var(--jn-ink) 62%,
-      var(--jn-ink) 100%
-    )
-    0 0 / 250% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  animation: jn-sweep 1.6s linear infinite;
+  animation: jn-breathe-text 1.6s ease-in-out infinite;
 }
 
 .jn-rewriting {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   align-self: flex-start;
-  color: var(--jn-info);
+  color: var(--ink-2);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
+}
+
+.jn-rewriting .jn-sdot {
   animation: jn-breathe-text 1.6s ease-in-out infinite;
 }
 
@@ -530,51 +535,76 @@ h2 {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--jn-info);
+  color: var(--ink);
   font-size: 14px;
   font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
   cursor: pointer;
 }
 
-.jn-idea__meta {
+/* Label/value rows: trend and why, under a hairline. */
+.jn-facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 16px;
+  margin: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.jn-facts dt {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.jn-facts dd {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
   gap: 8px;
   min-width: 0;
+  margin: 0;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.jn-facts__trend {
+  min-width: 0;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.jn-facts dd.jn-why {
+  color: var(--muted);
 }
 
 .jn-count {
   flex: none;
-  color: var(--jn-ink-soft);
-  font-size: 13px;
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 
 .jn-count.is-over {
-  color: var(--jn-hot);
+  color: var(--ink);
   font-weight: 600;
-}
-
-.jn-why {
-  margin-top: -4px;
-  color: var(--jn-ink-soft);
-  font-size: 13px;
-  line-height: 1.45;
-  overflow-wrap: anywhere;
 }
 
 .jn-idea__actions {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin-top: 4px;
+  margin-top: 2px;
 }
 
 .jn-idea__actions > .jn-btn {
   width: 100%;
-  min-height: 50px;
-  font-size: 15px;
+  min-height: 48px;
 }
 
 .jn-chips {
@@ -587,36 +617,35 @@ h2 {
   min-width: 0;
   padding: 0 6px;
   font-size: 14px;
+  font-weight: 500;
   white-space: nowrap;
 }
 
 .jn-note {
-  color: var(--jn-ink-soft);
+  color: var(--muted);
   font-size: 13px;
   text-align: center;
-  animation: jn-rise 240ms var(--jn-ease) both;
 }
 
 .jn-copybox {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  animation: jn-rise 240ms var(--jn-ease) both;
 }
 
 .jn-copybox__hint {
-  color: var(--jn-info);
+  color: var(--ink-2);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .jn-copybox__area {
   width: 100%;
   padding: 12px 14px;
-  border: 0;
-  border-radius: 16px;
-  background: var(--jn-info-bg);
-  color: var(--jn-ink);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  color: var(--ink);
   font-size: 15px;
   line-height: 1.45;
   resize: none;
@@ -629,12 +658,12 @@ h2 {
   min-width: 0;
 }
 
-/* The track bleeds to the canvas edge so card shadows and the peeking card aren't clipped. */
+/* The track bleeds to the canvas edge so the peeking card isn't clipped. */
 .jn-deck__track {
   display: flex;
   gap: 10px;
-  margin: -6px -16px -24px;
-  padding: 6px 16px 24px;
+  margin: -4px -16px;
+  padding: 4px 16px;
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scroll-snap-type: x mandatory;
@@ -651,9 +680,7 @@ h2 {
 }
 
 .jn-deck__track:focus-visible .jn-idea {
-  box-shadow:
-    0 0 0 2px var(--jn-ring),
-    var(--jn-shadow);
+  border-color: var(--ink);
 }
 
 .jn-deck__slide {
@@ -671,35 +698,35 @@ h2 {
   align-items: center;
   gap: 10px;
   min-height: 44px;
-  margin-top: 4px;
+  margin-top: 10px;
+  padding-left: 4px;
 }
 
 .jn-dots {
   display: flex;
-  gap: 6px;
-  padding-left: 4px;
+  gap: 5px;
 }
 
 .jn-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
-  background: var(--jn-soft-2);
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--faint);
   transition:
-    width 240ms var(--jn-ease),
-    background-color 240ms var(--jn-ease);
+    width 220ms var(--ease),
+    background-color 220ms var(--ease);
 }
 
 .jn-dot.is-on {
-  width: 20px;
-  background: var(--jn-ink);
+  width: 18px;
+  background: var(--ink);
 }
 
 .jn-deck__count {
   flex: 1;
-  color: var(--jn-ink-soft);
+  color: var(--muted);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
 
@@ -709,15 +736,15 @@ h2 {
   flex: none;
   width: 44px;
   height: 44px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--jn-surface);
-  color: var(--jn-ink);
-  box-shadow: var(--jn-shadow);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--ink);
   cursor: pointer;
   transition:
-    transform 120ms var(--jn-ease),
-    opacity 240ms var(--jn-ease);
+    transform 150ms var(--ease),
+    border-color 200ms var(--ease),
+    opacity 200ms var(--ease);
 }
 
 .jn-round--prev svg {
@@ -725,7 +752,7 @@ h2 {
 }
 
 .jn-round:active {
-  transform: scale(0.94);
+  transform: scale(0.95);
 }
 
 .jn-round:disabled {
@@ -738,23 +765,30 @@ h2 {
   .jn-round {
     display: grid;
   }
+
+  .jn-round:hover:not(:disabled) {
+    border-color: var(--faint);
+  }
 }
 
 .jn-toast {
   position: absolute;
   left: 50%;
-  bottom: 2px;
+  bottom: 0;
   z-index: 3;
-  padding: 10px 18px;
-  border-radius: 999px;
-  background: var(--jn-primary-bg);
-  color: var(--jn-primary-ink);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--ink);
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 500;
   white-space: nowrap;
-  box-shadow: var(--jn-shadow);
   transform: translateX(-50%);
-  animation: jn-toast 1800ms var(--jn-ease) both;
+  animation: jn-toast 1800ms var(--ease) both;
   pointer-events: none;
 }
 
@@ -763,47 +797,50 @@ h2 {
 .jn-rule {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 16px 18px;
-  border: 1px solid transparent;
-  border-radius: 24px;
-  background:
-    linear-gradient(var(--jn-surface), var(--jn-surface)) padding-box,
-    linear-gradient(135deg, rgb(255 138 76 / 0.55), rgb(255 94 138 / 0.4), rgb(139 108 246 / 0.5))
-    border-box;
-  box-shadow: var(--jn-shadow);
+  gap: 6px;
+  padding: 18px 20px;
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
 }
 
 .jn-rule__eyebrow {
-  color: var(--jn-ink-soft);
+  color: var(--muted);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .jn-rule__text {
   font-size: 16px;
-  line-height: 1.45;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: -0.01em;
   overflow-wrap: anywhere;
 }
 
 .jn-rule__error {
-  color: var(--jn-hot);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-2);
   font-size: 13px;
+  font-weight: 500;
 }
 
 .jn-rule__actions {
   display: flex;
   gap: 6px;
-  margin-top: 2px;
+  margin-top: 8px;
 }
 
-.jn-rule__actions > .jn-btn--primary {
+/* The idea below owns the black button, so the rule's answer is an outline pill. */
+.jn-rule__actions > .jn-btn--soft {
   min-width: 112px;
+  border-color: var(--ink);
 }
 
 .jn-rule.is-done {
-  padding: 10px 16px;
-  animation: jn-pop 240ms var(--jn-pop);
+  padding: 12px 18px;
 }
 
 .jn-rule__done {
@@ -811,19 +848,8 @@ h2 {
   align-items: center;
   gap: 10px;
   min-height: 28px;
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.jn-tick {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 999px;
-  background: var(--jn-steady-bg);
-  color: var(--jn-steady);
+  font-size: 14px;
+  font-weight: 500;
 }
 
 /* ---------- Loading, all clear, error ---------- */
@@ -842,11 +868,11 @@ h2 {
 }
 
 .jn-bounce > span {
-  width: 5px;
-  height: 5px;
-  border-radius: 999px;
-  background: var(--jn-ink-soft);
-  animation: jn-bounce 1.2s var(--jn-ease) infinite;
+  width: 4px;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--muted);
+  animation: jn-blink 1.2s ease-in-out infinite;
 }
 
 .jn-bounce > span:nth-child(2) {
@@ -860,8 +886,7 @@ h2 {
 .jn-skel-row {
   display: flex;
   gap: 10px;
-  margin: -6px -16px -24px 0;
-  padding: 6px 0 24px;
+  margin-right: -16px;
   overflow: hidden;
 }
 
@@ -870,68 +895,71 @@ h2 {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 18px;
-  border-radius: 24px;
-  background: var(--jn-surface);
-  box-shadow: var(--jn-shadow);
+  padding: 20px;
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
 }
 
 .jn-skel {
   display: block;
-  height: 14px;
-  border-radius: 999px;
-  background:
-    linear-gradient(90deg, var(--jn-skel-a), var(--jn-skel-b), var(--jn-skel-a)) 0 0 / 200% 100%;
-  animation: jn-sweep 1.4s linear infinite;
+  height: 12px;
+  border-radius: var(--radius-pill);
+  background: var(--fill);
+  animation: jn-breathe-text 1.6s ease-in-out infinite;
 }
 
 .jn-clear,
 .jn-error {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 6px;
+  align-items: flex-start;
+  gap: 4px;
   margin-top: 14px;
-  padding: 26px 20px 22px;
-  border-radius: 24px;
-  background: var(--jn-surface);
-  box-shadow: var(--jn-shadow);
-  text-align: center;
+  padding: 22px 20px 20px;
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
 }
 
-.jn-clear {
-  animation: jn-rise 420ms var(--jn-ease) 280ms both;
+.jn-root > .jn-error:first-child {
+  margin-top: 0;
 }
 
 .jn-clear__title,
 .jn-error__title {
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 600;
+  letter-spacing: -0.02em;
 }
 
 .jn-clear__text,
 .jn-error__text {
-  color: var(--jn-ink-soft);
-  font-size: 15px;
+  color: var(--muted);
+  font-size: 14px;
 }
 
 .jn-error__detail {
-  max-width: 100%;
-  color: var(--jn-ink-soft);
-  font-size: 12px;
+  align-self: stretch;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: 13px;
   overflow-wrap: anywhere;
 }
 
 .jn-clear .jn-btn,
 .jn-error .jn-btn {
-  margin-top: 10px;
-  min-width: 180px;
+  margin-top: 14px;
+  min-width: 160px;
 }
 
 .jn-status {
-  color: var(--jn-ink-soft);
+  color: var(--muted);
   font-size: 14px;
-  text-align: center;
+  padding: 4px;
 }
 
 /* ---------- Dashboard link (card chrome, under the card) ---------- */
@@ -939,31 +967,29 @@ h2 {
 .jn-dash {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   width: fit-content;
   min-height: 44px;
   margin: 6px auto -10px;
-  padding: 0 14px;
-  border-radius: 999px;
-  color: var(--jn-ink-soft);
+  padding: 0 12px;
+  color: var(--muted);
   font-size: 13px;
   font-weight: 500;
   text-decoration: none;
-  transition:
-    background-color 160ms var(--jn-ease),
-    color 160ms var(--jn-ease);
-  animation: jn-fade 420ms var(--jn-ease) 280ms both;
+  transition: color 180ms var(--ease);
 }
 
 .jn-dash__arrow {
   font-size: 12px;
-  transition: transform 160ms var(--jn-ease);
+  transition: transform 180ms var(--ease);
 }
 
 @media (hover: hover) {
   .jn-dash:hover {
-    background: var(--jn-soft);
-    color: var(--jn-ink);
+    color: var(--ink);
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
   }
 
   .jn-dash:hover .jn-dash__arrow {
@@ -972,21 +998,35 @@ h2 {
 }
 
 .jn-dash:focus-visible {
-  outline: 2px solid var(--jn-ring);
+  outline: 2px solid var(--ink);
   outline-offset: 2px;
+  border-radius: var(--radius-pill);
 }
 
-/* ---------- Narrow ---------- */
+/* ---------- Narrow (Claude mobile) ---------- */
 
-@media (max-width: 360px) {
+@media (max-width: 400px) {
   .jn-root {
-    padding: 14px 12px 16px;
+    padding: 16px 12px;
+    border-radius: 24px;
+  }
+
+  .jn-idea {
+    padding: 12px 16px 16px;
   }
 
   .jn-deck__track {
     margin-inline: -12px;
     padding-inline: 12px;
     scroll-padding-inline: 12px;
+  }
+
+  .jn-skel-row {
+    margin-right: -12px;
+  }
+
+  .jn-hello__title {
+    font-size: 20px;
   }
 
   .jn-chips > .jn-btn {
@@ -996,46 +1036,19 @@ h2 {
 
 /* ---------- Motion ---------- */
 
-@keyframes jn-rise {
-  from {
-    opacity: 0;
-    transform: translateY(12px);
-  }
-}
-
-@keyframes jn-pop {
-  50% {
-    transform: scale(1.06);
-  }
-}
-
-@keyframes jn-sweep {
-  to {
-    background-position: -250% 0;
-  }
-}
-
-@keyframes jn-breathe {
-  50% {
-    transform: scale(1.08);
-  }
-}
-
 @keyframes jn-breathe-text {
   50% {
-    opacity: 0.55;
+    opacity: 0.45;
   }
 }
 
-@keyframes jn-bounce {
+@keyframes jn-blink {
   0%,
   80%,
   100% {
-    transform: translateY(0);
-    opacity: 0.5;
+    opacity: 0.35;
   }
   40% {
-    transform: translateY(-4px);
     opacity: 1;
   }
 }
@@ -1043,16 +1056,16 @@ h2 {
 @keyframes jn-toast {
   0% {
     opacity: 0;
-    transform: translate(-50%, 8px) scale(0.96);
+    transform: translate(-50%, 6px);
   }
   12%,
   85% {
     opacity: 1;
-    transform: translate(-50%, 0) scale(1);
+    transform: translate(-50%, 0);
   }
   100% {
     opacity: 0;
-    transform: translate(-50%, 0) scale(1);
+    transform: translate(-50%, 0);
   }
 }
 
@@ -1068,39 +1081,25 @@ h2 {
   .jn-root *::before,
   .jn-root *::after {
     transition-duration: 150ms;
-    transition-property: opacity, background-color, color;
+    transition-property: opacity, background-color, border-color, color;
   }
 
-  .jn-root > .jn-stack > *,
-  .jn-btn.is-done,
-  .jn-rule.is-done,
-  .jn-note,
-  .jn-copybox,
-  .jn-clear,
-  .jn-dash,
   .jn-toast {
     animation: jn-fade 150ms linear both;
   }
 
-  .jn-sun.is-pulsing,
   .jn-skel,
   .jn-bounce > span,
-  .jn-rewriting,
+  .jn-rewriting .jn-sdot,
   .jn-idea.is-rewriting .jn-idea__text {
     animation: none;
   }
 
   .jn-idea.is-rewriting .jn-idea__text {
-    color: var(--jn-ink);
-    background: none;
     opacity: 0.55;
   }
 
   .jn-idea.is-gone {
     transform: none;
-  }
-
-  .jn-toast {
-    transform: translateX(-50%);
   }
 }

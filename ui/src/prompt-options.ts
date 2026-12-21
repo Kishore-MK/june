@@ -15,7 +15,7 @@ export const junePromptOptions: PromptOptions = {
   examples: [
     `Default card:
 root = Stack([header, rule, idea1, idea2])
-header = CardHeader("Hey @maya 👋", "2 posts ready for today")
+header = CardHeader("Hey @maya", "2 posts ready for today")
 rule = RuleProposal("x:ends_with_question", "End X posts with a question")
 idea1 = PostCard("1", "Hot take: the best latte art is the one you drink warm.", "Pour, sip, repeat ☕️ #homecafe", "#homecafe", "Your opinion posts get 2x replies", 8)
 idea2 = PostCard("2", "3 beans I'd buy again", "My 3 forever beans. Save this for your next order.", "evergreen", "Lists get saved a lot on IG", 6)`,

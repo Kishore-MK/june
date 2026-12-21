@@ -22,7 +22,7 @@ import {
 import { draftsToOpenUI, PREVIEW_SUBTITLE, PREVIEW_TITLE } from "@/card/openui-lang";
 import { type CardView, CardViewContext } from "./card-context";
 import { OPEN_DASHBOARD } from "./host-actions";
-import { Collapse, Expand, Sparkle } from "./icons";
+import { Collapse, Expand } from "./icons";
 import { juneLibrary } from "./library";
 import { resolveDraft } from "./meta";
 import type { Store, ViewState } from "./store";
@@ -219,30 +219,25 @@ export function Skeleton() {
   return (
     <div className="jn-loading" aria-busy="true">
       <header className="jn-hello">
-        <span className="jn-sun is-pulsing" aria-hidden>
-          <Sparkle width={18} height={18} />
-        </span>
-        <div className="jn-hello__text">
-          <h2 className="jn-hello__title">{PREVIEW_TITLE}</h2>
-          <p className="jn-hello__sub" role="status">
-            {PREVIEW_SUBTITLE}
-            <span className="jn-bounce" aria-hidden>
-              <span />
-              <span />
-              <span />
-            </span>
-          </p>
-        </div>
+        <h2 className="jn-hello__title">{PREVIEW_TITLE}</h2>
+        <p className="jn-hello__sub" role="status">
+          {PREVIEW_SUBTITLE}
+          <span className="jn-bounce" aria-hidden>
+            <span />
+            <span />
+            <span />
+          </span>
+        </p>
       </header>
       <div className="jn-skel-row" aria-hidden>
         {[0, 1].map((i) => (
           <div key={i} className="jn-skel-card">
-            <span className="jn-skel" style={{ width: 150, height: 30 }} />
-            <span className="jn-skel" style={{ width: 120, height: 16 }} />
+            <span className="jn-skel" style={{ width: 132, height: 28 }} />
+            <span className="jn-skel" style={{ width: 110 }} />
             <span className="jn-skel" style={{ width: "100%" }} />
-            <span className="jn-skel" style={{ width: "88%" }} />
-            <span className="jn-skel" style={{ width: "62%" }} />
-            <span className="jn-skel" style={{ height: 50, marginTop: 8 }} />
+            <span className="jn-skel" style={{ width: "86%" }} />
+            <span className="jn-skel" style={{ width: "58%" }} />
+            <span className="jn-skel" style={{ height: 48, marginTop: 10 }} />
           </div>
         ))}
       </div>
@@ -277,7 +272,7 @@ export function DashboardLink({ url, onOpen }: { url: string; onOpen: () => void
 function AllClear({ onAsk }: { onAsk: () => void }) {
   return (
     <section className="jn-clear" aria-live="polite">
-      <p className="jn-clear__title">All clear ✨</p>
+      <p className="jn-clear__title">All clear</p>
       <p className="jn-clear__text">June noted what you passed on.</p>
       <button type="button" className="jn-btn jn-btn--primary" onClick={onAsk}>
         Get 3 new ideas
@@ -289,7 +284,7 @@ function AllClear({ onAsk }: { onAsk: () => void }) {
 function ErrorPanel({ message, onRetry }: { message: string | null; onRetry: () => void }) {
   return (
     <section className="jn-error" role="alert">
-      <p className="jn-error__title">😕 Something went wrong</p>
+      <p className="jn-error__title">Something went wrong</p>
       <p className="jn-error__text">Claude can fix this. Tap Try again, or just ask.</p>
       {message ? <p className="jn-error__detail">{message}</p> : null}
       <button type="button" className="jn-btn jn-btn--primary" onClick={onRetry}>
