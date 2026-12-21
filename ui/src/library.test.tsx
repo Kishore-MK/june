@@ -79,7 +79,11 @@ describe("June component library", () => {
     expect(html).toMatch(/jn-btn--soft[^"]*"[^>]*>Keep it</);
     expect(html).toMatch(/jn-btn--primary[^"]*"[^>]*>Open in/);
     expect(html).not.toMatch(/\p{Extended_Pictographic}/u);
-    expect(html).toMatch(/role="tab"[^>]*aria-label="X"/); // logo-only tab, named for screen readers
+    // "Post to" switch: both segments are labelled, X is chosen first.
+    expect(html).toContain("Post to");
+    expect(html).toMatch(
+      /role="tab" aria-selected="true" class="jn-tab is-on"><svg[\s\S]*?<\/svg>X<\/button>/,
+    );
     expect(html).toMatch(/role="tab"[^>]*>.*Instagram<\/button>/);
     // The idea sits in a deck (one card: no dots or arrows).
     expect(html).toContain('aria-roledescription="carousel"');
