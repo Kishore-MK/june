@@ -330,3 +330,131 @@ describe("helpers", () => {
     expect(code).toContain('idea2 = PostCard("2", "Wor"');
   });
 });
+
+describe("Make this Reel (June makes it on the creator's Higgsfield account)", () => {
+  const REEL_META: CardMeta = {
+    ...meta,
+    drafts: meta.drafts.map((d, i) =>
+      i === 0
+        ? {
+            ...d,
+            reel: {
+              hook: "h",
+              caption: "Reel caption",
+              shots: [{ prompt: "p", seconds: 4 }],
+              references: [{ title: "Ref", url: "https://www.youtube.com/watch?v=abc", why: "" }],
+            },
+          }
+        : d,
+    ),
+  };
+
+  function reelSetup(answers: Record<string, unknown>[]) {
+    const queue = [...answers];
+    const host = {
+      openLink: vi.fn(async () => ({})),
+      callServerTool: vi.fn(async (_p: { name: string; arguments?: Record<string, unknown> }) => ({
+        structuredContent: queue.shift(),
+        content: [],
+      })),
+      sendMessage: vi.fn(async () => ({})),
+      updateModelContext: vi.fn(async () => ({})),
+    } satisfies HostBridge;
+    const store = createStore({ ...initialViewState, phase: "ready", meta: REEL_META, code: "" });
+    let t = 0;
+    const handle = createActionHandler({
+      host,
+      store,
+      copyText: async () => true,
+      sleep: async () => {
+        t += 8000;
+      },
+      now: () => t,
+      log: () => {},
+    });
+    const event = (type: string, params: Record<string, unknown>) =>
+      handle({ type, params, humanFriendlyMessage: "" });
+    return { host, store, event, reel: () => store.get().ideas[ID1]?.reel };
+  }
+
+  const out = (state: string, extra: Record<string, unknown> = {}) => ({
+    draftId: ID1,
+    state,
+    credits: null,
+    seconds: 4,
+    ...extra,
+  });
+
+  it("checks the cost first, then makes it, polls, and shows Watch Reel", async () => {
+    const t = reelSetup([
+      out("estimate", { credits: 8 }),
+      out("queued"),
+      out("running"),
+      out("done", { videoUrl: "https://cdn.higgsfield.ai/v.mp4" }),
+    ]);
+    await t.event("MakeReel", { draftId: "1" });
+    expect(t.host.callServerTool).toHaveBeenLastCalledWith({
+      name: "june_make_reel",
+      arguments: { draftId: ID1, confirm: false },
+    });
+    expect(t.reel()).toEqual({ step: "confirm", credits: 8, seconds: 4, clips: null });
+    expect(t.host.sendMessage).not.toHaveBeenCalled();
+
+    await t.event("ConfirmReel", { draftId: ID1 });
+    await vi.waitFor(() => expect(t.reel()?.step).toBe("done"));
+    expect(t.host.callServerTool.mock.calls.map((c) => c[0])).toEqual([
+      { name: "june_make_reel", arguments: { draftId: ID1, confirm: false } },
+      { name: "june_make_reel", arguments: { draftId: ID1, confirm: true } },
+      { name: "june_reel_status", arguments: { draftId: ID1 } },
+      { name: "june_reel_status", arguments: { draftId: ID1 } },
+    ]);
+    await t.event("WatchReel", { draftId: ID1 });
+    expect(t.host.openLink).toHaveBeenCalledWith({ url: "https://cdn.higgsfield.ai/v.mp4" });
+  });
+
+  it("offers Connect Higgsfield with the server's dashboard link", async () => {
+    const t = reelSetup([
+      out("needs_connect", {
+        needsConnect: "higgsfield",
+        url: "https://june.example.com/dashboard",
+      }),
+    ]);
+    await t.event("MakeReel", { draftId: ID1 });
+    expect(t.reel()).toEqual({ step: "connect", url: "https://june.example.com/dashboard" });
+    await t.event("ConnectHiggsfield", { draftId: ID1, url: "https://evil.test" });
+    expect(t.host.openLink).toHaveBeenCalledWith({ url: "https://june.example.com/dashboard" });
+  });
+
+  it("stops polling after 6 minutes and points to the dashboard; Cancel clears the step", async () => {
+    const answers = [out("queued"), ...Array.from({ length: 60 }, () => out("running"))];
+    const t = reelSetup(answers);
+    await t.event("ConfirmReel", { draftId: ID1 });
+    await vi.waitFor(() => expect(t.reel()).toEqual({ step: "slow" }));
+    await t.event("CancelReel", { draftId: ID1 });
+    expect(t.reel()).toBeUndefined();
+  });
+
+  it("opens only links June saved: the draft's video and its plan's references", async () => {
+    const saved: CardMeta = {
+      ...REEL_META,
+      drafts: REEL_META.drafts.map((d, i) =>
+        i === 0 ? { ...d, videoUrl: "https://cdn.higgsfield.ai/saved.mp4" } : d,
+      ),
+    };
+    const t = setup({ meta: saved });
+    await t.event("WatchReel", { draftId: ID1, url: "https://evil.test" });
+    await t.event("OpenReference", { draftId: ID1, index: 0 });
+    await t.event("OpenReference", { draftId: ID1, index: 5 });
+    expect(t.host.openLink.mock.calls.map((c: unknown[]) => c[0])).toEqual([
+      { url: "https://cdn.higgsfield.ai/saved.mp4" },
+      { url: "https://www.youtube.com/watch?v=abc" },
+    ]);
+  });
+
+  it("Copy caption for a Reel copies without opening Instagram", async () => {
+    const t = setup();
+    await t.event("CopyForIG", { draftId: ID1, caption: "Reel caption", open: false });
+    expect(t.copyText).toHaveBeenCalledWith("Reel caption");
+    expect(t.host.openLink).not.toHaveBeenCalled();
+  });
+});

@@ -11,9 +11,9 @@ import { DraftStatus, RememberInput, VoiceProfile } from "@/core/contracts";
 
 export const RememberToolInput = z.object({
   kind: z
-    .enum(["voice", "rule", "remove_rule", "handles"])
+    .enum(["voice", "rule", "remove_rule", "handles", "reel_video"])
     .describe(
-      "voice: save the voice profile · rule: accept/reject a rule · remove_rule: delete an active rule · handles: fix the creator's handles",
+      "voice: save the voice profile · rule: accept/reject a rule · remove_rule: delete an active rule · handles: fix the creator's handles · reel_video: save the finished Reel's video link on its draft",
     ),
   voice: VoiceProfile.optional().describe(
     "kind=voice: the full voice profile (replaces the old one)",
@@ -27,6 +27,12 @@ export const RememberToolInput = z.object({
   ruleId: z.string().uuid().optional().describe("kind=remove_rule: id from june_today `rules`"),
   x: z.string().max(31).optional().describe("kind=handles: X handle, with or without @"),
   instagram: z.string().max(31).optional().describe("kind=handles: Instagram handle"),
+  draftId: z.string().uuid().optional().describe("kind=reel_video: the draft id from june_show"),
+  videoUrl: z
+    .string()
+    .max(2048)
+    .optional()
+    .describe("kind=reel_video: the finished video's http(s) link (e.g. from Higgsfield)"),
 });
 export type RememberToolInput = z.infer<typeof RememberToolInput>;
 

@@ -587,6 +587,269 @@ h2 {
   cursor: pointer;
 }
 
+/* X preview: the post exactly as it goes out, in a hairline frame like a real post. */
+.jn-post {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
+
+.jn-post__text {
+  font-size: 16px;
+  line-height: 1.5;
+  letter-spacing: -0.005em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.jn-post__text.is-clamped,
+.jn-reel__caption.is-clamped {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+  overflow: hidden;
+}
+
+.jn-post .jn-more {
+  margin: -6px 0 -8px;
+}
+
+.jn-post__foot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+/* Reel plan: hook, numbered shots, audio and caption. */
+.jn-reel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.jn-reel__meta {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.jn-reel__hook {
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.jn-shots {
+  display: flex;
+  flex-direction: column;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+
+.jn-shot {
+  display: grid;
+  grid-template-columns: 52px 1fr;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.jn-shot__num {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.jn-shot__body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.jn-shot__text {
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.jn-shot__prompt {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.jn-shot__prompt.is-clamped {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.jn-reel > .jn-more {
+  margin: -8px 0 -6px;
+}
+
+.jn-reel__rows {
+  display: grid;
+  grid-template-columns: 52px 1fr;
+  gap: 8px 12px;
+  margin: 2px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.jn-reel__rows dt {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.jn-reel__rows dd {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.jn-reel__caption {
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+.jn-reel__rows .jn-more {
+  margin: -6px 0 -10px;
+  font-size: 13px;
+}
+
+.jn-reel__part {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.jn-reel__label {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* Film / AI: a small outline tag, no colour. */
+.jn-tag {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  vertical-align: 1px;
+}
+
+.jn-refs {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.jn-ref {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--ink);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.jn-ref__why {
+  display: block;
+  margin-top: -10px;
+  padding-bottom: 4px;
+  color: var(--muted);
+}
+
+.jn-clips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+}
+
+.jn-clips > .jn-more {
+  margin: 0;
+}
+
+/* Two pills side by side: the black action and its outline partner. */
+.jn-pair {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 8px;
+}
+
+.jn-pair > .jn-btn {
+  min-width: 0;
+  min-height: 48px;
+  padding: 0 12px;
+  white-space: nowrap;
+}
+
+.jn-reelstep {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.jn-reelstep > .jn-btn {
+  width: 100%;
+  min-height: 48px;
+}
+
+.jn-reelstep__line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-2);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.jn-reelstep__line--busy {
+  min-height: 48px;
+  justify-content: center;
+  border-radius: var(--radius-pill);
+  background: var(--fill);
+  color: var(--ink);
+}
+
 /* Label/value rows: trend and why, under a hairline. */
 .jn-facts {
   display: grid;
@@ -701,16 +964,17 @@ h2 {
   min-width: 0;
 }
 
-/* The track bleeds to the canvas edge so the peeking card isn't clipped. */
+/* One idea at a time: each slide is the full width and the gap is wider than the 4px focus room,
+   so the next idea never peeks in. Dots and arrows say there are more. */
 .jn-deck__track {
   display: flex;
-  gap: 10px;
-  margin: -4px -16px;
-  padding: 4px 16px;
+  gap: 24px;
+  margin: -4px;
+  padding: 4px;
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scroll-snap-type: x mandatory;
-  scroll-padding-inline: 16px;
+  scroll-padding-inline: 4px;
   scrollbar-width: none;
 }
 
@@ -727,9 +991,10 @@ h2 {
 }
 
 .jn-deck__slide {
-  flex: 0 0 min(calc(100% - 26px), 540px);
+  flex: 0 0 100%;
   min-width: 0;
   scroll-snap-align: start;
+  scroll-snap-stop: always;
 }
 
 .jn-deck__slide:only-child {
@@ -1056,12 +1321,6 @@ h2 {
 
   .jn-idea {
     padding: 12px 16px 16px;
-  }
-
-  .jn-deck__track {
-    margin-inline: -12px;
-    padding-inline: 12px;
-    scroll-padding-inline: 12px;
   }
 
   .jn-skel-row {

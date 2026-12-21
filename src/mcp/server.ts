@@ -1,6 +1,7 @@
 /**
  * Tools workstream (feat/tools) owns this file and src/mcp/tools/. See plans/03-tools-and-ui.md.
- * Registers june_today, june_show, june_remember, june_mark (app-only) and june_ui_guide.
+ * Registers june_today, june_show, june_remember, june_mark (app-only), june_ui_guide, and the
+ * card's june_make_reel / june_reel_status (app-only, src/reels).
  *
  * SDK facts used here (read from node_modules, SDK v2.6.0 / ext-apps 2.2.0):
  * - McpServer.registerTool(name, {title, description, inputSchema, outputSchema, annotations,
@@ -27,6 +28,14 @@ import {
 } from "@/core/contracts";
 import { db } from "@/db/client";
 import { monidFor } from "@/monid";
+import {
+  juneMakeReel,
+  juneReelStatus,
+  MakeReelInput,
+  REEL_TOOL_NAMES,
+  ReelJobOutput,
+  ReelStatusInput,
+} from "@/reels/tools";
 import { RESEARCH_TOOL_NAME, ResearchInput, ResearchOutput } from "@/research/schema";
 import { siteLinks } from "@/site/install";
 import { type CardFns, fail, type ToolCtx, type ToolDeps, type ToolResult } from "./ctx";
@@ -158,7 +167,7 @@ export function registerJuneTools(server: McpServer, opts: RegisterOptions = {})
     {
       title: "Show drafts in the June card",
       description:
-        'Shows 1–3 ready-to-post drafts in the interactive June card, where the creator posts to X or copies for Instagram themselves; call it right after june_today, and again with new drafts after requests like "spicier" or "shorter". Each draft needs xText (≤ 280 chars), igCaption, trend, a one-line why and a 1–10 score; include `ruleProposal` when june_today returned an `observation`. Showing the same draft twice stores it once. Pass `layout` only after reading june_ui_guide; an invalid layout falls back to the default card and comes back in `layoutErrors`.',
+        'Shows 1–3 ready-to-post drafts in the interactive June card, where the creator posts to X or copies for Instagram themselves; call it right after june_today, and again with new drafts after requests like "spicier" or "shorter". Each draft needs xText (≤ 280 chars), igCaption, trend, a one-line why and a 1–10 score, plus `reel` (hook, 1–6 shots written as vertical 9:16 video prompts, caption) when Instagram should be a Reel, which June then makes on the creator\'s Higgsfield account; include `ruleProposal` when june_today returned an `observation`. Showing the same draft twice stores it once. Pass `layout` only after reading june_ui_guide; an invalid layout falls back to the default card and comes back in `layoutErrors`.',
       inputSchema: ShowInput,
       outputSchema: ShowOutput,
       // Read-only on purpose (plans/03): it only records drafts in June's own log and changes
@@ -245,5 +254,49 @@ export function registerJuneTools(server: McpServer, opts: RegisterOptions = {})
       },
     },
     bind(RESEARCH_TOOL_NAME, (ctx, input) => juneResearch(ctx, input), opts),
+  );
+
+  // Reels: Claude calls these when the creator asks for a Reel, and the card's Make this Reel
+  // button calls them too (visibility model + app). Appended last so the order above stays stable.
+  const reelMeta = {
+    ui: { resourceUri: CARD_RESOURCE_URI, visibility: ["model" as const, "app" as const] },
+  };
+  registerAppTool(
+    server,
+    REEL_TOOL_NAMES.make,
+    {
+      title: "Make a Reel on Higgsfield",
+      description:
+        "Makes a draft's Reel video on the creator's own Higgsfield account (connected in the June dashboard), from the reel plan saved with june_show. When the creator asks for the Reel, call it with confirm false, tell them the credit cost it returns, and call it with confirm true only after they agree. If it returns needs_connect, give the creator the url to connect Higgsfield in June. The June card's Make this Reel button runs the same steps.",
+      inputSchema: MakeReelInput,
+      outputSchema: ReelJobOutput,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
+      _meta: reelMeta,
+    },
+    bind(REEL_TOOL_NAMES.make, juneMakeReel, opts),
+  );
+  registerAppTool(
+    server,
+    REEL_TOOL_NAMES.status,
+    {
+      title: "Check a Reel on Higgsfield",
+      description:
+        "Checks a Reel that june_make_reel started and, once Higgsfield is done, saves the video link on the draft and returns it (videoUrl, plus videoUrls when there are several clips). Videos usually take 1–3 minutes, so call it again after a short wait, or tell the creator the June card shows the progress. A failed state comes with a short reason to pass on.",
+      inputSchema: ReelStatusInput,
+      outputSchema: ReelJobOutput,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: true,
+      },
+      _meta: reelMeta,
+    },
+    bind(REEL_TOOL_NAMES.status, juneReelStatus, opts),
   );
 }

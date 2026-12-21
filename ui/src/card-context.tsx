@@ -4,7 +4,19 @@
  * Without a provider every idea is untouched, so components render fine on their own (tests, SSR).
  */
 import { createContext, useContext } from "react";
+import type { Draft } from "@/core/contracts";
 import type { TweakHow } from "./actions";
+
+/** Where Make this Reel is for one idea (June makes it on the creator's Higgsfield account). */
+export type ReelUi =
+  | { step: "checking" }
+  | { step: "confirm"; credits: number | null; seconds: number | null; clips?: number | null }
+  | { step: "starting" }
+  | { step: "making" }
+  | { step: "slow" }
+  | { step: "done"; videoUrl: string; videoUrls?: string[] }
+  | { step: "failed"; reason: string }
+  | { step: "connect"; url: string | null };
 
 export interface IdeaState {
   opened?: boolean;
@@ -13,6 +25,8 @@ export interface IdeaState {
   killed?: boolean;
   /** Last rewrite the creator asked Claude for. */
   tweaked?: TweakHow;
+  /** Make this Reel progress; undefined until the creator taps it (or after Cancel). */
+  reel?: ReelUi;
 }
 
 export type RuleState = "idle" | "saving" | "accepted" | "rejected" | "error";
@@ -21,6 +35,8 @@ export interface CardView {
   /** 1-based position of the idea on the card, or null when the draftId is unknown. */
   ideaNumber(draftId: string): number | null;
   idea(draftId: string): IdeaState;
+  /** The saved draft (server data: its Reel plan and finished video link), or null. */
+  draft(draftId: string): Draft | null;
   rule(observationKey: string): RuleState;
   /** True while the card is a preview (tool input still streaming): actions are disabled. */
   preview: boolean;
@@ -33,6 +49,7 @@ export interface CardView {
 export const idleCardView: CardView = {
   ideaNumber: () => null,
   idea: () => ({}),
+  draft: () => null,
   rule: () => "idle",
   preview: false,
   creator: { x: null, instagram: null },

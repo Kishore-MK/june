@@ -9,8 +9,11 @@ import {
   isEvergreen,
   juneLibrary,
   plain,
+  ReelActions,
+  ReelPlanView,
   scoreTone,
   vibe,
+  XPostPreview,
 } from "./library";
 
 const ID = "0b6f0d1e-3b8a-4c43-9d5e-6a1f7c2b9e01";
@@ -52,6 +55,7 @@ describe("June component library", () => {
     expect(Object.keys(juneLibrary.actions)).toEqual([
       "PostOnX",
       "CopyForIG",
+      "MakeReel",
       "Tweak",
       "KillIdea",
       "AnswerRule",
@@ -73,11 +77,11 @@ describe("June component library", () => {
     expect(html).toMatch(/<dt>Why<\/dt><dd class="jn-why">Debates win</);
     expect(html).toContain('aria-label="Hot pick: score 8 out of 10"');
     expect(html).toContain('style="width:80%"');
-    expect(html).toMatch(/Open in <svg/);
+    expect(html).toMatch(/Post on <svg/);
     expect(html).toMatch(/>Spicier<[\s\S]*>Shorter<[\s\S]*>Skip</);
     // One black element per idea: the rule's answer is an outline pill, the idea's action is black.
     expect(html).toMatch(/jn-btn--soft[^"]*"[^>]*>Keep it</);
-    expect(html).toMatch(/jn-btn--primary[^"]*"[^>]*>Open in/);
+    expect(html).toMatch(/jn-btn--primary[^"]*"[^>]*>Post on/);
     expect(html).not.toMatch(/\p{Extended_Pictographic}/u);
     // "Post to" switch: both segments are labelled, X is chosen first.
     expect(html).toContain("Post to");
@@ -134,7 +138,7 @@ describe("June component library", () => {
 
   it("disables actions in preview", () => {
     const html = render({ ...idleCardView, preview: true });
-    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Open in/);
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Post on/);
   });
 
   it("renders custom layouts with Text and Button", () => {
@@ -172,5 +176,137 @@ describe("June component library", () => {
       { deck: [card("3")] },
     ]);
     expect(isEvergreen(" Evergreen ")).toBe(true);
+  });
+});
+
+describe("Reels and the exact X preview", () => {
+  const REEL = {
+    hook: "The $2 upgrade your latte is missing",
+    caption: "Cinnamon on the foam.\n\n#homecafe",
+    audio: "Soft lo-fi",
+    aroll: [
+      { line: "Stop buying syrups.", seconds: 3 },
+      { line: "Do this instead.", seconds: 4 },
+    ],
+    broll: [
+      { shot: "Shaking cinnamon on foam", seconds: 3, source: "film" as const },
+      {
+        shot: "Cinnamon dust falling",
+        seconds: 5,
+        source: "ai" as const,
+        prompt: "Macro slow motion of cinnamon dust falling onto latte foam",
+        onScreenText: "$2",
+      },
+    ],
+    references: [
+      { title: "Top home cafe reel", url: "https://www.instagram.com/reel/abc", why: "Same hook" },
+    ],
+  };
+  const LONG_X = `Line one\n\nLine two ${"x".repeat(200)}`;
+
+  it("shows the X post in full, with its line breaks, count and the 'exactly' note", () => {
+    const html = renderToStaticMarkup(<XPostPreview text={LONG_X} handle="june" />);
+    expect(html).toContain(`<p class="jn-post__text">${LONG_X}</p>`);
+    expect(html).not.toContain("is-clamped");
+    expect(html).toContain(`${[...LONG_X].length}/280`);
+    expect(html).toContain("This is exactly what will be posted");
+    expect(html).toContain("@june");
+  });
+
+  it("passes the reel through OpenUI and shows A-roll, B-roll with Film/AI tags and references", () => {
+    const withReel = draftsToOpenUI({
+      drafts: [
+        { id: ID, xText: "x", igCaption: "c", trend: "evergreen", why: "w", score: 7, reel: REEL },
+      ],
+    });
+    expect(withReel).toMatch(/PostCard\("[^"]+", "x", "c", "evergreen", "w", 7, \{hook: /);
+    const html = renderToStaticMarkup(<ReelPlanView reel={REEL} />);
+    expect(html).toContain("Reel · 9:16 · 8s");
+    expect(html).toContain('<p class="jn-reel__hook">The $2 upgrade your latte is missing</p>');
+    expect(html).toContain("A-roll · say this");
+    expect(html).toMatch(
+      /0:00<\/span>[\s\S]*Stop buying syrups\.[\s\S]*0:03<\/span>[\s\S]*Do this instead\./,
+    );
+    expect(html).toMatch(/<span class="jn-tag">Film<\/span>Shaking cinnamon on foam/);
+    expect(html).toMatch(/<span class="jn-tag">AI<\/span>Cinnamon dust falling · “\$2”/);
+    expect(html).toContain("Macro slow motion of cinnamon dust");
+    expect(html).toContain("Soft lo-fi");
+    expect(html).toContain('href="https://www.instagram.com/reel/abc"');
+    // No emoji (the ↗ link arrow is the only symbol, as on the dashboard link).
+    expect(html.replace(/↗/g, "")).not.toMatch(/\p{Extended_Pictographic}/u);
+  });
+
+  it("Make this Reel: cost, making, connect and Watch Reel states, one black pill each", () => {
+    const base = {
+      fire: () => {},
+      draftId: ID,
+      caption: "c",
+      canMake: true,
+      copied: false,
+      disabled: false,
+      videoUrl: null,
+    };
+    const idle = renderToStaticMarkup(<ReelActions {...base} state={undefined} />);
+    expect(idle).toMatch(/jn-btn--primary[^"]*"[^>]*>Make this Reel</);
+    expect(idle).toMatch(/jn-btn--soft[^"]*"[^>]*>Copy caption</);
+    const cost = renderToStaticMarkup(
+      <ReelActions {...base} state={{ step: "confirm", credits: 12, seconds: 8, clips: 1 }} />,
+    );
+    expect(cost).toContain("Uses about 12 Higgsfield credits · 8s video");
+    expect(cost).toMatch(/jn-btn--primary[^"]*"[^>]*>Make it</);
+    expect(cost).toMatch(/jn-btn--soft[^"]*"[^>]*>Cancel</);
+    const making = renderToStaticMarkup(<ReelActions {...base} state={{ step: "making" }} />);
+    expect(making).toContain("Making your Reel… usually 1–3 min");
+    const slow = renderToStaticMarkup(<ReelActions {...base} state={{ step: "slow" }} />);
+    expect(slow).toContain("Check your June dashboard");
+    const connect = renderToStaticMarkup(
+      <ReelActions {...base} state={{ step: "connect", url: "https://june.test/dashboard" }} />,
+    );
+    expect(connect).toMatch(/>Connect Higgsfield/);
+    expect(connect).toContain("Reels are made on your Higgsfield account.");
+    const watch = renderToStaticMarkup(
+      <ReelActions {...base} videoUrl="https://cdn.higgsfield.ai/v.mp4" state={undefined} />,
+    );
+    expect(watch).toMatch(/jn-btn--primary[^"]*"[^>]*>Watch Reel/);
+    expect(watch).not.toContain("Make this Reel");
+    const clips = renderToStaticMarkup(
+      <ReelActions
+        {...base}
+        state={{
+          step: "done",
+          videoUrl: "https://a.test/1.mp4",
+          videoUrls: ["https://a.test/1.mp4", "https://a.test/2.mp4"],
+        }}
+      />,
+    );
+    expect(clips).toContain("Watch clip 1");
+    expect(clips).toContain("Clip 2 ↗");
+    const film = renderToStaticMarkup(<ReelActions {...base} canMake={false} state={undefined} />);
+    expect(film).not.toContain("Make this Reel");
+    expect(film).toContain("You film this one");
+    for (const html of [idle, cost, connect, watch]) {
+      expect(html.match(/jn-btn--primary/g)).toHaveLength(1);
+    }
+  });
+
+  it("the PostCard uses the saved draft's Reel and video from the view context", () => {
+    const view: CardView = {
+      ...idleCardView,
+      draft: () => ({
+        id: ID,
+        xText: "x",
+        igCaption: "c",
+        trend: "evergreen",
+        why: "w",
+        score: 7,
+        status: "shown",
+        reel: REEL,
+        videoUrl: "https://cdn.higgsfield.ai/v.mp4",
+      }),
+    };
+    const html = render(view);
+    // X tab first: the post preview with Post on X.
+    expect(html).toContain("This is exactly what will be posted");
+    expect(html).toMatch(/Post on <svg/);
   });
 });

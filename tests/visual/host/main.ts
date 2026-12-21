@@ -2,9 +2,10 @@
  * A tiny MCP Apps host for looking at the June card in a real browser. It does what Claude does:
  * a sandbox proxy iframe on another origin (127.0.0.1 vs localhost) with a CSP header, the card
  * HTML written into an inner iframe, and an AppBridge over postMessage. Then it sends tool-input
- * and tool-result, answers june_mark / june_remember, and logs every request the card makes.
+ * and tool-result, answers june_mark / june_remember / june_make_reel / june_reel_status, and logs
+ * every request the card makes.
  *
- * Query params: theme=light|dark, w=<px>, scenario=rule|norule|long|loading|waiting|error,
+ * Query params: theme=light|dark, w=<px>, scenario=rule|norule|long|loading|waiting|error|reel|reeldone,
  * vars=claude|none (send host style variables or not), mobile=1 (platform mobile + touch).
  * Patterns follow ext-apps examples/basic-host (implementation.ts, sandbox.ts).
  */
@@ -202,6 +203,21 @@ bridge.oncalltool = async (params) => {
   }
   if (params.name === "june_mark") {
     return { content: [{ type: "text", text: "Marked." }], structuredContent: { ok: true } };
+  }
+  // June makes the Reel on the creator's Higgsfield account: cost first, then a job that runs.
+  if (params.name === "june_make_reel" || params.name === "june_reel_status") {
+    const args = (params.arguments ?? {}) as { draftId?: string; confirm?: boolean };
+    const estimate = params.name === "june_make_reel" && args.confirm === false;
+    return {
+      content: [{ type: "text", text: estimate ? "About 12 Higgsfield credits." : "Making it." }],
+      structuredContent: {
+        draftId: args.draftId,
+        state: estimate ? "estimate" : "running",
+        credits: estimate ? 12 : null,
+        seconds: 9,
+        clips: 2,
+      },
+    };
   }
   return { isError: true, content: [{ type: "text", text: `Unknown tool ${params.name}` }] };
 };

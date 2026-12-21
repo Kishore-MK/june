@@ -2,7 +2,7 @@
  * Deterministic OpenUI Lang for the default June card. Pure (no React, no env), so the server and
  * the card view (for the streaming preview) share it.
  */
-import type { CardMeta } from "@/core/contracts";
+import type { CardMeta, ReelPlan } from "@/core/contracts";
 
 /** What draftsToOpenUI reads. `Omit<CardMeta, "openui">` fits; so do partial preview drafts. */
 export interface CardContent {
@@ -14,6 +14,7 @@ export interface CardContent {
     why: string;
     score: number;
     status?: CardMeta["drafts"][number]["status"];
+    reel?: ReelPlan | undefined;
   }>;
   ruleProposal?: { observationKey: string; text: string } | undefined;
   creator?: { x: string | null; instagram: string | null } | undefined;
@@ -32,6 +33,27 @@ export function olString(value: string): string {
   return JSON.stringify(value).replace(/[`\u2028\u2029]/g, (c) => {
     return `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`;
   });
+}
+
+/**
+ * Any JSON value as OpenUI Lang: objects with identifier keys, arrays, olString strings, numbers
+ * and booleans. Used for a draft's Reel plan, the PostCard's last argument.
+ */
+export function olValue(value: unknown): string {
+  if (typeof value === "string") return olString(value);
+  if (typeof value === "number") return Number.isFinite(value) ? String(value) : "0";
+  if (typeof value === "boolean") return String(value);
+  if (Array.isArray(value)) return `[${value.map(olValue).join(", ")}]`;
+  if (value && typeof value === "object") {
+    const entries = Object.entries(value).filter(([, v]) => v !== undefined);
+    const key = (k: string) => (/^[A-Za-z_$][\w$]*$/.test(k) ? k : olString(k));
+    return `{${entries.map(([k, v]) => `${key(k)}: ${olValue(v)}`).join(", ")}}`;
+  }
+  return "null";
+}
+
+export function olReel(reel: ReelPlan): string {
+  return olValue(reel);
 }
 
 function olNumber(value: number): string {
@@ -75,7 +97,9 @@ export function draftsToOpenUI(meta: CardContent): string {
     const name = `idea${i + 1}`;
     children.push(name);
     const args = [d.id, d.xText, d.igCaption, d.trend, d.why].map(olString);
-    lines.push(`${name} = PostCard(${args.join(", ")}, ${olNumber(d.score)})`);
+    args.push(olNumber(d.score));
+    if (d.reel) args.push(olReel(d.reel));
+    lines.push(`${name} = PostCard(${args.join(", ")})`);
   });
 
   if (ideas.length === 0) {

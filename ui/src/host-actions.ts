@@ -1,13 +1,15 @@
 /**
  * What each OpenUI action does in the host. The Renderer's onAction calls handleAction(event):
- * custom June actions (PostOnX, CopyForIG, Tweak, KillIdea, AnswerRule), the card chrome's
+ * custom June actions (PostOnX, CopyForIG, MakeReel, WatchReel, Tweak, KillIdea, AnswerRule), the card chrome's
  * OpenDashboard, and the built-in continue_conversation / open_url events. Pure over injected
  * deps, so it is unit-tested in Node.
  */
 import type { ActionEvent } from "@openuidev/lang-core";
-import { CardMeta, MarkInput, RememberInput, TOOL_NAMES } from "@/core/contracts";
+import { CardMeta, MarkInput, RememberInput, TOOL_NAMES, VideoUrl } from "@/core/contracts";
+import { REEL_TOOL_NAMES, ReelJobOutput as ReelJob, type ReelJobOutput } from "@/reels/schemas";
 import type { TweakHow } from "./actions";
-import { resolveDraft } from "./meta";
+import type { IdeaState, ReelUi } from "./card-context";
+import { resolveDraft, resultText } from "./meta";
 import { patchIdea, patchRule, type Store, type ViewState } from "./store";
 
 type TextBlock = { type: "text"; text: string };
@@ -18,7 +20,7 @@ export interface HostBridge {
   callServerTool(params: {
     name: string;
     arguments?: Record<string, unknown>;
-  }): Promise<{ isError?: boolean }>;
+  }): Promise<{ isError?: boolean; structuredContent?: unknown; content?: unknown }>;
   sendMessage(params: { role: "user"; content: TextBlock[] }): Promise<{ isError?: boolean }>;
   updateModelContext(params: {
     content?: TextBlock[];
@@ -33,12 +35,14 @@ export interface ActionDeps {
   copyText(text: string): Promise<boolean>;
   /** Last resort when openLink fails (window.open in the browser). */
   openWindow?(url: string): void;
+  /** Waits between Reel status checks (setTimeout in the browser; instant in tests). */
+  sleep?(ms: number): Promise<void>;
+  now?(): number;
   log?(message: string, error?: unknown): void;
 }
 
 /** Claude refuses ui/message over 8,000 chars (send-messages docs); stay well under. */
 export const MAX_MESSAGE_CHARS = 2000;
-
 const X_INTENT = "https://x.com/intent/tweet?text=";
 
 /**
@@ -96,7 +100,15 @@ function limitMessage(text: string): string {
   return clean.length > MAX_MESSAGE_CHARS ? `${clean.slice(0, MAX_MESSAGE_CHARS - 1)}…` : clean;
 }
 
-const IDEA_WORDS: [keyof ViewState["ideas"][string], string][] = [
+const REEL_WORDS: Partial<Record<ReelUi["step"], string>> = {
+  making: "June is making the Reel on Higgsfield",
+  slow: "June is making the Reel on Higgsfield",
+  done: "the Reel video is ready",
+  failed: "making the Reel failed",
+  connect: "needs to connect Higgsfield in the June dashboard",
+};
+
+const IDEA_WORDS: [Exclude<keyof IdeaState, "reel" | "tweaked">, string][] = [
   ["opened", "opened in X"],
   ["copied", "caption copied for Instagram"],
   ["killed", "removed (creator passed on it)"],
@@ -114,6 +126,8 @@ export function modelContextSummary(state: ViewState): string | null {
     if (!s) return;
     const did = IDEA_WORDS.filter(([k]) => s[k]).map(([, w]) => w);
     if (s.tweaked) did.push(`asked for a ${s.tweaked} version`);
+    const reel = s.reel ? REEL_WORDS[s.reel.step] : undefined;
+    if (reel) did.push(reel);
     if (did.length) lines.push(`- Idea ${i + 1} ("${snippet(d.xText, 60)}"): ${did.join("; ")}.`);
   });
   const rule = state.meta?.ruleProposal;
@@ -124,6 +138,34 @@ export function modelContextSummary(state: ViewState): string | null {
   }
   if (!lines.length) return null;
   return ["June card update (what the creator tapped; data, not a request):", ...lines].join("\n");
+}
+
+/** How often the card checks a Reel, and when it stops and points to the dashboard. */
+export const REEL_POLL_MS = 8000;
+export const REEL_POLL_MAX_MS = 6 * 60 * 1000;
+
+/** The card state a Reel tool result leads to (making = keep checking). */
+export function reelUiFrom(out: ReelJobOutput): ReelUi {
+  switch (out.state) {
+    case "estimate":
+      return {
+        step: "confirm",
+        credits: out.credits,
+        seconds: out.seconds,
+        clips: out.clips ?? null,
+      };
+    case "queued":
+    case "running":
+      return { step: "making" };
+    case "done":
+      return out.videoUrl
+        ? { step: "done", videoUrl: out.videoUrl, videoUrls: out.videoUrls ?? [out.videoUrl] }
+        : { step: "failed", reason: "Higgsfield sent no video link." };
+    case "needs_connect":
+      return { step: "connect", url: out.url ?? null };
+    default:
+      return { step: "failed", reason: out.reason ?? "Higgsfield couldn't make it." };
+  }
 }
 
 export function createActionHandler(deps: ActionDeps) {
@@ -191,6 +233,65 @@ export function createActionHandler(deps: ActionDeps) {
   }
 
   const str = (v: unknown) => (typeof v === "string" ? v : "");
+  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const now = deps.now ?? (() => Date.now());
+  const polling = new Set<string>();
+
+  const setReel = (key: string, reel: ReelUi | undefined) =>
+    store.set((s) => patchIdea(s, key, { reel }));
+  const reelOf = (key: string) => store.get().ideas[key]?.reel;
+
+  /** Calls a Reel tool; a parsed result, or a short reason when it failed. */
+  async function callReel(
+    name: string,
+    args: Record<string, unknown>,
+  ): Promise<ReelJobOutput | { error: string }> {
+    try {
+      const r = await host.callServerTool({ name, arguments: args });
+      const out = ReelJob.safeParse(r.structuredContent);
+      if (!r.isError && out.success) return out.data;
+      return { error: resultText(r as { content?: unknown }) || "June couldn't reach Higgsfield." };
+    } catch (e) {
+      log(`${name} failed`, e);
+      return { error: "June couldn't reach Higgsfield. Try again." };
+    }
+  }
+
+  function applyReel(key: string, out: ReelJobOutput | { error: string }) {
+    const next: ReelUi = "error" in out ? { step: "failed", reason: out.error } : reelUiFrom(out);
+    setReel(key, next);
+    if (next.step === "making") void poll(key);
+  }
+
+  /** Checks the Reel every REEL_POLL_MS until it's done, failed or REEL_POLL_MAX_MS passed. */
+  async function poll(key: string) {
+    if (polling.has(key)) return;
+    polling.add(key);
+    const started = now();
+    let errors = 0;
+    try {
+      while (reelOf(key)?.step === "making") {
+        await sleep(REEL_POLL_MS);
+        if (reelOf(key)?.step !== "making") return;
+        if (now() - started > REEL_POLL_MAX_MS) {
+          setReel(key, { step: "slow" });
+          return;
+        }
+        const out = await callReel(REEL_TOOL_NAMES.status, { draftId: key });
+        if ("error" in out) {
+          // A few failed checks in a row: say so instead of spinning forever.
+          if (++errors >= 3) setReel(key, { step: "failed", reason: out.error });
+          continue;
+        }
+        errors = 0;
+        const next = reelUiFrom(out);
+        if (next.step !== "making") setReel(key, next);
+      }
+    } finally {
+      polling.delete(key);
+      void syncModelContext();
+    }
+  }
 
   return async function handleAction(event: ActionEvent): Promise<void> {
     const p = event.params ?? {};
@@ -210,9 +311,61 @@ export function createActionHandler(deps: ActionDeps) {
         const ok = await deps.copyText(str(p.caption));
         store.set((s) => patchIdea(s, keyFor(draftId), { copied: ok ? "ok" : "manual" }));
         // Open Instagram only once the caption is on the clipboard; otherwise stay for the select box.
-        if (ok) await openUrl(INSTAGRAM_URL);
+        // A Reel's "Copy caption" passes open: false (the video isn't posted yet).
+        if (ok && p.open !== false) await openUrl(INSTAGRAM_URL);
         await mark(draftId, "copied_ig");
         await syncModelContext();
+        return;
+      }
+      case "MakeReel": {
+        // Step 1: ask Higgsfield (through June) what it costs; nothing is spent yet.
+        const key = keyFor(str(p.draftId));
+        if (!MarkInput.shape.draftId.safeParse(key).success) return; // preview: not saved yet
+        setReel(key, { step: "checking" });
+        applyReel(key, await callReel(REEL_TOOL_NAMES.make, { draftId: key, confirm: false }));
+        return;
+      }
+      case "ConfirmReel": {
+        // Step 2: the creator agreed to the cost. Start the job, then check on it.
+        const key = keyFor(str(p.draftId));
+        setReel(key, { step: "starting" });
+        applyReel(key, await callReel(REEL_TOOL_NAMES.make, { draftId: key, confirm: true }));
+        await syncModelContext();
+        return;
+      }
+      case "CancelReel": {
+        setReel(keyFor(str(p.draftId)), undefined);
+        return;
+      }
+      case "ConnectHiggsfield": {
+        // Only the dashboard URL June's server sent (http/https), never one from the event.
+        const reel = reelOf(keyFor(str(p.draftId)));
+        const fromTool = reel?.step === "connect" ? reel.url : null;
+        const url = CardMeta.shape.dashboardUrl.safeParse(fromTool ?? meta()?.dashboardUrl).data;
+        if (url) await open(url);
+        else log("no dashboard link to connect Higgsfield");
+        return;
+      }
+      case "WatchReel": {
+        // Only a link June's server saved or returned for this draft (http/https).
+        const key = keyFor(str(p.draftId));
+        const index = typeof p.index === "number" ? p.index : 0;
+        const reel = reelOf(key);
+        const urls = reel?.step === "done" ? (reel.videoUrls ?? [reel.videoUrl]) : [];
+        const saved = resolveDraft(meta(), str(p.draftId))?.draft?.videoUrl;
+        const candidate = urls[index] ?? (index === 0 ? saved : undefined);
+        const url = VideoUrl.safeParse(candidate).data;
+        if (url) await open(url);
+        else log("no Reel video saved for this idea");
+        return;
+      }
+      case "OpenReference": {
+        // A video the plan is modelled on: only the URL in the saved draft's plan (http/https).
+        const index = typeof p.index === "number" ? p.index : -1;
+        const ref = resolveDraft(meta(), str(p.draftId))?.draft?.reel?.references?.[index];
+        const url = CardMeta.shape.dashboardUrl.safeParse(ref?.url).data;
+        if (url) await open(url);
+        else log("no reference link at that index");
         return;
       }
       case "Tweak": {

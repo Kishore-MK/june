@@ -3,6 +3,9 @@
  * as `@Name(...)` steps; the renderer hands them to the view's `onAction`, which talks to the host
  * (open link, clipboard, sendMessage) and to June's tools (june_mark, june_remember).
  *
+ * The card's own Reel steps (ConfirmReel, CancelReel, WatchReel, ConnectHiggsfield, OpenDashboard)
+ * are fired only by PostCard and handled in host-actions.ts, so they stay out of the prompt.
+ *
  * No React here, so the prompt generator and the server can import it.
  */
 import { defineAction } from "@openuidev/lang-core";
@@ -16,8 +19,14 @@ export const PostOnX = defineAction({
 
 export const CopyForIG = defineAction({
   name: "CopyForIG",
-  description: "Copies the Instagram caption for the creator to paste.",
-  params: z.object({ draftId: z.string(), caption: z.string() }),
+  description: "Copies the Instagram caption, then opens Instagram unless open is false.",
+  params: z.object({ draftId: z.string(), caption: z.string(), open: z.boolean().optional() }),
+});
+
+export const MakeReel = defineAction({
+  name: "MakeReel",
+  description: "Makes the idea's Reel on the creator's Higgsfield account (shows the cost first).",
+  params: z.object({ draftId: z.string() }),
 });
 
 export const Tweak = defineAction({
@@ -43,7 +52,7 @@ export const AnswerRule = defineAction({
   }),
 });
 
-export const juneActions = [PostOnX, CopyForIG, Tweak, KillIdea, AnswerRule] as const;
+export const juneActions = [PostOnX, CopyForIG, MakeReel, Tweak, KillIdea, AnswerRule] as const;
 
 export type JuneActionName = (typeof juneActions)[number]["name"];
 export type TweakHow = z.infer<typeof Tweak.params>["how"];

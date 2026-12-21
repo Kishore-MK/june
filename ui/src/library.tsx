@@ -28,8 +28,10 @@ import {
   useState,
 } from "react";
 import { z } from "zod";
+import { ReelPlan } from "@/core/contracts";
+import { reelHasAiVideo } from "@/reels/schemas";
 import { juneActions, type RuleDecision, type TweakHow } from "./actions";
-import { useCardView } from "./card-context";
+import { type ReelUi, useCardView } from "./card-context";
 import { ChevronRight, InstagramLogo, Person, TrendUp, XLogo } from "./icons";
 
 /** One custom-action step, in the plan shape the renderer runs (`{ steps: [...] }`). */
@@ -280,8 +282,10 @@ const Button = defineComponent({
 // ---------- PostCard ----------
 
 const CAPTION_CLAMP_CHARS = 240;
-/** X counts up to 280; June shows the count only when a post gets close. */
-const X_COUNT_FROM = 260;
+/** X's limit; the preview always shows the count against it. */
+const X_LIMIT = 280;
+/** A shot prompt longer than this is clamped to two lines until "Show full prompts". */
+const PROMPT_CLAMP_CHARS = 110;
 
 function CopyBox({ text }: { text: string }) {
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -314,6 +318,425 @@ const REWRITE_LABEL: Record<TweakHow, string> = {
   shorter: "Making it shorter…",
 };
 
+function isLongText(text: string): boolean {
+  return text.length > CAPTION_CLAMP_CHARS || text.split("\n").length > 6;
+}
+
+function Who({ handle }: { handle: string | null }) {
+  return (
+    <div className="jn-idea__who">
+      <span className="jn-avatar" aria-hidden>
+        {initialOf(handle)}
+      </span>
+      <span className="jn-idea__handle">{handle ? `@${handle}` : "You"}</span>
+      <span className="jn-idea__when">· now</span>
+    </div>
+  );
+}
+
+/** The X tab: the post exactly as it will go out, full text and line breaks, never clamped. */
+export function XPostPreview({ text, handle }: { text: string; handle: string | null }) {
+  const length = [...text].length;
+  return (
+    <div className="jn-post">
+      <Who handle={handle} />
+      <p className="jn-post__text">{text}</p>
+      <div className="jn-post__foot">
+        <span>This is exactly what will be posted</span>
+        <span className={cx("jn-count", length > X_LIMIT && "is-over")}>
+          {length}/{X_LIMIT}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/** An Instagram caption (older drafts, or no Reel plan), clamped with Show all. */
+function CaptionPreview({ text, handle }: { text: string; handle: string | null }) {
+  const [expanded, setExpanded] = useState(false);
+  const long = isLongText(text);
+  return (
+    <div className="jn-post">
+      <Who handle={handle} />
+      <p className={cx("jn-post__text", long && !expanded && "is-clamped")}>{text}</p>
+      {long ? (
+        <button type="button" className="jn-more" onClick={() => setExpanded((v) => !v)}>
+          {expanded ? "Show less" : "Show all"}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+function sumSeconds(list: { seconds: number }[] | undefined): number {
+  return (list ?? []).reduce((sum, s) => sum + s.seconds, 0);
+}
+
+/** "0:07" for 7 seconds: where an A-roll line starts. */
+function clock(seconds: number): string {
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+/** One numbered row: "1 · 4s", an optional tag, the main text and a muted prompt. */
+function ShotRow({
+  label,
+  tag,
+  text,
+  sub,
+  clamp,
+}: {
+  label: string;
+  tag?: string;
+  text?: string;
+  sub?: string;
+  clamp: boolean;
+}) {
+  return (
+    <li className="jn-shot">
+      <span className="jn-shot__num">{label}</span>
+      <div className="jn-shot__body">
+        {text || tag ? (
+          <p className="jn-shot__text">
+            {tag ? <span className="jn-tag">{tag}</span> : null}
+            {text}
+          </p>
+        ) : null}
+        {sub ? (
+          <p
+            className={cx(
+              "jn-shot__prompt",
+              clamp && sub.length > PROMPT_CLAMP_CHARS && "is-clamped",
+            )}
+          >
+            {sub}
+          </p>
+        ) : null}
+      </div>
+    </li>
+  );
+}
+
+/**
+ * The Instagram tab when the idea is a Reel: hook, then "A-roll · say this" (timed lines), B-roll
+ * (Film / AI), or the older AI shots, then audio, caption and the videos it is modelled on.
+ */
+export function ReelPlanView({
+  reel,
+  onReference,
+}: {
+  reel: ReelPlan;
+  onReference?: (i: number) => void;
+}) {
+  const [full, setFull] = useState(false);
+  const [fullCaption, setFullCaption] = useState(false);
+  const shots = reel.broll?.length ? [] : (reel.shots ?? []);
+  const total = Math.max(sumSeconds(reel.aroll), sumSeconds(reel.broll), sumSeconds(shots));
+  const prompts = [...(reel.broll ?? []).map((b) => b.prompt ?? ""), ...shots.map((s) => s.prompt)];
+  const longPrompts = prompts.some((p) => p.length > PROMPT_CLAMP_CHARS);
+  const longCaption = isLongText(reel.caption);
+  let at = 0;
+  return (
+    <div className="jn-reel">
+      <p className="jn-reel__meta">Reel · 9:16 · {total}s</p>
+      <p className="jn-reel__hook">{reel.hook}</p>
+
+      {reel.aroll?.length ? (
+        <section className="jn-reel__part" aria-label="A-roll">
+          <p className="jn-reel__label">A-roll · say this</p>
+          <ol className="jn-shots">
+            {reel.aroll.map((a, i) => {
+              const start = at;
+              at += a.seconds;
+              return (
+                <ShotRow
+                  // biome-ignore lint/suspicious/noArrayIndexKey: lines are a fixed, ordered list
+                  key={i}
+                  label={clock(start)}
+                  text={a.line}
+                  clamp={false}
+                />
+              );
+            })}
+          </ol>
+        </section>
+      ) : null}
+
+      {reel.broll?.length ? (
+        <section className="jn-reel__part" aria-label="B-roll">
+          <p className="jn-reel__label">B-roll</p>
+          <ol className="jn-shots">
+            {reel.broll.map((b, i) => (
+              <ShotRow
+                // biome-ignore lint/suspicious/noArrayIndexKey: shots are a fixed, ordered list
+                key={i}
+                label={`${i + 1} · ${b.seconds}s`}
+                tag={b.source === "ai" ? "AI" : "Film"}
+                text={b.onScreenText ? `${b.shot} · “${b.onScreenText}”` : b.shot}
+                sub={b.source === "ai" ? b.prompt : undefined}
+                clamp={!full}
+              />
+            ))}
+          </ol>
+        </section>
+      ) : null}
+
+      {shots.length ? (
+        <ol className="jn-shots">
+          {shots.map((s, i) => (
+            <ShotRow
+              // biome-ignore lint/suspicious/noArrayIndexKey: shots are a fixed, ordered list
+              key={i}
+              label={`${i + 1} · ${s.seconds}s`}
+              text={s.onScreenText ? `“${s.onScreenText}”` : undefined}
+              sub={s.prompt}
+              clamp={!full}
+            />
+          ))}
+        </ol>
+      ) : null}
+
+      {longPrompts ? (
+        <button type="button" className="jn-more" onClick={() => setFull((v) => !v)}>
+          {full ? "Show less" : "Show full prompts"}
+        </button>
+      ) : null}
+
+      <dl className="jn-reel__rows">
+        {reel.audio ? (
+          <>
+            <dt>Audio</dt>
+            <dd>{reel.audio}</dd>
+          </>
+        ) : null}
+        <dt>Caption</dt>
+        <dd>
+          <p className={cx("jn-reel__caption", longCaption && !fullCaption && "is-clamped")}>
+            {reel.caption}
+          </p>
+          {longCaption ? (
+            <button type="button" className="jn-more" onClick={() => setFullCaption((v) => !v)}>
+              {fullCaption ? "Show less" : "Show all"}
+            </button>
+          ) : null}
+        </dd>
+        {reel.references?.length ? (
+          <>
+            <dt>Like</dt>
+            <dd>
+              <ul className="jn-refs">
+                {reel.references.map((r, i) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: references are a fixed list
+                  <li key={i}>
+                    <a
+                      className="jn-ref"
+                      href={r.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title={r.why}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        onReference?.(i);
+                      }}
+                    >
+                      {r.title}
+                      <span aria-hidden> ↗</span>
+                    </a>
+                    {r.why ? <span className="jn-ref__why">{r.why}</span> : null}
+                  </li>
+                ))}
+              </ul>
+            </dd>
+          </>
+        ) : null}
+      </dl>
+    </div>
+  );
+}
+
+/**
+ * Make this Reel, step by step: cost check → "Uses about N credits" + Make it / Cancel → making
+ * (the card checks every few seconds) → Watch Reel. June makes it on the creator's own Higgsfield
+ * account; without a connection it offers Connect Higgsfield (the June dashboard).
+ */
+export function ReelActions({
+  fire,
+  draftId,
+  caption,
+  canMake,
+  state,
+  videoUrl,
+  copied,
+  disabled,
+}: {
+  /** Fires a card action (PostCard passes the renderer's trigger). */
+  fire: (name: string, params: Record<string, unknown>) => void;
+  draftId: string;
+  caption: string;
+  /** False when every B-roll shot is filmed: nothing for Higgsfield to make. */
+  canMake: boolean;
+  state: ReelUi | undefined;
+  videoUrl: string | null;
+  copied: boolean;
+  disabled: boolean;
+}) {
+  const copy = (
+    <Pill
+      variant="soft"
+      disabled={disabled}
+      done={copied}
+      onClick={() => fire("CopyForIG", { draftId, caption, open: false })}
+    >
+      {copied ? "Copied" : "Copy caption"}
+    </Pill>
+  );
+  const step = videoUrl ? "done" : (state?.step ?? "idle");
+
+  if (step === "done") {
+    const more = state?.step === "done" ? (state.videoUrls ?? []).slice(1) : [];
+    return (
+      <div className="jn-reelstep">
+        <div className="jn-pair">
+          <Pill
+            variant="primary"
+            disabled={disabled}
+            onClick={() => fire("WatchReel", { draftId })}
+          >
+            {more.length ? "Watch clip 1" : "Watch Reel"} <span aria-hidden>↗</span>
+          </Pill>
+          {copy}
+        </div>
+        {more.length ? (
+          <div className="jn-clips">
+            {more.map((_, i) => (
+              <button
+                // biome-ignore lint/suspicious/noArrayIndexKey: clips are a fixed, ordered list
+                key={i}
+                type="button"
+                className="jn-more"
+                disabled={disabled}
+                onClick={() => fire("WatchReel", { draftId, index: i + 1 })}
+              >
+                Clip {i + 2} ↗
+              </button>
+            ))}
+          </div>
+        ) : null}
+      </div>
+    );
+  }
+  if (!canMake) {
+    return (
+      <div className="jn-reelstep">
+        <p className="jn-reelstep__line">You film this one. June planned every shot.</p>
+        <Pill
+          variant="primary"
+          disabled={disabled}
+          done={copied}
+          onClick={() => fire("CopyForIG", { draftId, caption, open: false })}
+        >
+          {copied ? "Copied" : "Copy caption"}
+        </Pill>
+      </div>
+    );
+  }
+  if (state?.step === "confirm") {
+    const cost =
+      state.credits !== null
+        ? `Uses about ${state.credits} Higgsfield credits`
+        : "Higgsfield shows the credit cost on your account";
+    return (
+      <div className="jn-reelstep" aria-live="polite">
+        <p className="jn-reelstep__line">
+          {cost}
+          {state.clips && state.clips > 1
+            ? ` · ${state.clips} clips, ${state.seconds ?? 0}s`
+            : state.seconds
+              ? ` · ${state.seconds}s video`
+              : ""}
+        </p>
+        <div className="jn-pair">
+          <Pill
+            variant="primary"
+            disabled={disabled}
+            onClick={() => fire("ConfirmReel", { draftId })}
+          >
+            Make it
+          </Pill>
+          <Pill variant="soft" disabled={disabled} onClick={() => fire("CancelReel", { draftId })}>
+            Cancel
+          </Pill>
+        </div>
+      </div>
+    );
+  }
+  if (state?.step === "making" || state?.step === "starting") {
+    return (
+      <div className="jn-reelstep" aria-live="polite">
+        <p className="jn-reelstep__line jn-reelstep__line--busy" role="status">
+          <span className="jn-bounce" aria-hidden>
+            <span />
+            <span />
+            <span />
+          </span>
+          {state.step === "starting" ? "Starting your Reel…" : "Making your Reel… usually 1–3 min"}
+        </p>
+        {copy}
+      </div>
+    );
+  }
+  if (state?.step === "slow") {
+    return (
+      <div className="jn-reelstep" aria-live="polite">
+        <p className="jn-reelstep__line">Still working. Check your June dashboard in a bit.</p>
+        <div className="jn-pair">
+          <Pill variant="primary" disabled={disabled} onClick={() => fire("OpenDashboard", {})}>
+            Open dashboard <span aria-hidden>↗</span>
+          </Pill>
+          {copy}
+        </div>
+      </div>
+    );
+  }
+  if (state?.step === "connect") {
+    return (
+      <div className="jn-reelstep" aria-live="polite">
+        <p className="jn-reelstep__line">Reels are made on your Higgsfield account.</p>
+        <div className="jn-pair">
+          <Pill
+            variant="primary"
+            disabled={disabled}
+            onClick={() => fire("ConnectHiggsfield", { draftId })}
+          >
+            Connect Higgsfield <span aria-hidden>↗</span>
+          </Pill>
+          {copy}
+        </div>
+      </div>
+    );
+  }
+  const checking = state?.step === "checking";
+  return (
+    <div className="jn-reelstep" aria-live="polite">
+      {state?.step === "failed" ? (
+        <p className="jn-reelstep__line">
+          <span className="jn-sdot jn-sdot--outline" aria-hidden />
+          {state.reason}
+        </p>
+      ) : null}
+      <div className="jn-pair">
+        <Pill
+          variant="primary"
+          disabled={disabled || checking}
+          onClick={() => fire("MakeReel", { draftId })}
+        >
+          {checking ? "Checking cost…" : state?.step === "failed" ? "Try again" : "Make this Reel"}
+        </Pill>
+        {copy}
+      </div>
+    </div>
+  );
+}
+
 function PostCardView(props: {
   draftId: string;
   xText: string;
@@ -321,20 +744,21 @@ function PostCardView(props: {
   trend: string;
   why: string;
   score: number;
+  reel?: unknown;
 }) {
   const fire = useFire();
   const streaming = useIsStreaming();
   const view = useCardView();
   const [tab, setTab] = useState<"x" | "ig">("x");
-  const [expanded, setExpanded] = useState(false);
   const [settled, setSettled] = useState<TweakHow | null>(null);
   const [removed, setRemoved] = useState(false);
   const state = view.idea(props.draftId);
+  const saved = view.draft(props.draftId);
+  // The saved draft's plan (server data) first; the layout's own prop for previews.
+  const reel = saved?.reel ?? ReelPlan.safeParse(props.reel).data ?? null;
+  const caption = reel?.caption ?? props.igCaption;
   const disabled = streaming || view.preview;
   const onX = tab === "x";
-  const text = onX ? props.xText : props.igCaption;
-  const xLength = [...props.xText].length;
-  const long = !onX && (text.length > CAPTION_CLAMP_CHARS || text.split("\n").length > 6);
   const handle = onX
     ? (view.creator.x ?? view.creator.instagram)
     : (view.creator.instagram ?? view.creator.x);
@@ -370,6 +794,50 @@ function PostCardView(props: {
     </button>
   );
 
+  let primary: ReactNode;
+  if (onX) {
+    primary = (
+      <Pill
+        variant="primary"
+        disabled={disabled}
+        done={state.opened}
+        onClick={() => fire("PostOnX", { draftId: props.draftId, text: props.xText })}
+      >
+        {state.opened ? (
+          "Opened in X"
+        ) : (
+          <>
+            Post on <XLogo width={15} height={15} />
+          </>
+        )}
+      </Pill>
+    );
+  } else if (reel) {
+    primary = (
+      <ReelActions
+        fire={fire}
+        draftId={props.draftId}
+        caption={caption}
+        canMake={reelHasAiVideo(reel)}
+        state={state.reel}
+        videoUrl={saved?.videoUrl ?? null}
+        copied={state.copied === "ok"}
+        disabled={disabled}
+      />
+    );
+  } else {
+    primary = (
+      <Pill
+        variant="ig"
+        disabled={disabled}
+        done={state.copied === "ok"}
+        onClick={() => fire("CopyForIG", { draftId: props.draftId, caption: props.igCaption })}
+      >
+        {state.copied === "ok" ? "Copied. Paste it in Instagram" : "Copy for Instagram"}
+      </Pill>
+    );
+  }
+
   return (
     <article
       className={cx("jn-idea", state.killed && "is-gone", rewriting && "is-rewriting")}
@@ -391,21 +859,17 @@ function PostCardView(props: {
         <VibeView score={props.score} />
       </div>
 
-      <div className="jn-idea__who">
-        <span className="jn-avatar" aria-hidden>
-          {initialOf(handle)}
-        </span>
-        <span className="jn-idea__handle">{handle ? `@${handle}` : "You"}</span>
-        <span className="jn-idea__when">· now</span>
-      </div>
-
       <div className="jn-idea__body" role="tabpanel">
-        <p className={cx("jn-idea__text", long && !expanded && "is-clamped")}>{text}</p>
-        {long ? (
-          <button type="button" className="jn-more" onClick={() => setExpanded((v) => !v)}>
-            {expanded ? "Show less" : "Show all"}
-          </button>
-        ) : null}
+        {onX ? (
+          <XPostPreview text={props.xText} handle={handle} />
+        ) : reel ? (
+          <ReelPlanView
+            reel={reel}
+            onReference={(index) => fire("OpenReference", { draftId: props.draftId, index })}
+          />
+        ) : (
+          <CaptionPreview text={props.igCaption} handle={handle} />
+        )}
         {rewriting && state.tweaked ? (
           <p className="jn-rewriting" role="status">
             <span className="jn-sdot jn-sdot--outline" aria-hidden />
@@ -418,9 +882,6 @@ function PostCardView(props: {
         <dt>Trend</dt>
         <dd title={props.trend}>
           <span className="jn-facts__trend">{trendLabel(props.trend)}</span>
-          {onX && xLength > X_COUNT_FROM ? (
-            <span className={cx("jn-count", xLength > 280 && "is-over")}>{xLength}/280</span>
-          ) : null}
         </dd>
         {props.why ? (
           <>
@@ -431,32 +892,8 @@ function PostCardView(props: {
       </dl>
 
       <div className="jn-idea__actions">
-        {!onX && state.copied === "manual" ? <CopyBox text={props.igCaption} /> : null}
-        {onX ? (
-          <Pill
-            variant="primary"
-            disabled={disabled}
-            done={state.opened}
-            onClick={() => fire("PostOnX", { draftId: props.draftId, text: props.xText })}
-          >
-            {state.opened ? (
-              "Opened in X"
-            ) : (
-              <>
-                Open in <XLogo width={15} height={15} />
-              </>
-            )}
-          </Pill>
-        ) : (
-          <Pill
-            variant="ig"
-            disabled={disabled}
-            done={state.copied === "ok"}
-            onClick={() => fire("CopyForIG", { draftId: props.draftId, caption: props.igCaption })}
-          >
-            {state.copied === "ok" ? "Copied. Paste it in Instagram" : "Copy for Instagram"}
-          </Pill>
-        )}
+        {!onX && state.copied === "manual" ? <CopyBox text={caption} /> : null}
+        {primary}
         {onX && state.opened ? (
           <p className="jn-note">June will check how it did next time.</p>
         ) : null}
@@ -495,7 +932,7 @@ function PostCardView(props: {
 const PostCard = defineComponent({
   name: "PostCard",
   description:
-    "One ready-to-post idea, shown like the real post, with X and Instagram tabs, how strong it is, the trend and why, plus Open in X / Copy for Instagram / Spicier / Shorter / Skip built in.",
+    "One ready-to-post idea: the exact X post, and Instagram as a Reel plan when reel is given (else the caption). Post on X, Make this Reel, Copy caption, Spicier, Shorter and Skip are built in.",
   props: z.object({
     draftId: z.string(),
     xText: z.string(),
@@ -503,6 +940,9 @@ const PostCard = defineComponent({
     trend: z.string(),
     why: z.string(),
     score: z.number(),
+    // The draft's reel object, copied as is (its shape is in june_show's input schema); the card
+    // validates it with ReelPlan. Kept loose here so the layout prompt stays short.
+    reel: z.record(z.string(), z.unknown()).optional(),
   }),
   component: ({ props }) => <PostCardView {...props} />,
 });

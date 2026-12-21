@@ -5,7 +5,7 @@
  */
 import { and, eq, sql } from "drizzle-orm";
 import type { RememberOutput } from "@/core/contracts";
-import { creators, rules, voiceProfiles } from "@/db/schema";
+import { creators, drafts, rules, voiceProfiles } from "@/db/schema";
 import { fail, ok, RECONNECT, type ToolCtx, type ToolResult } from "../ctx";
 import { parseRemember } from "../schemas";
 import { describeIssues } from "./issues";
@@ -18,7 +18,7 @@ import {
 } from "./queries";
 
 const HINT =
-  'Use kind "voice" with voice; kind "rule" with decision and text (plus observationKey when answering a proposal); kind "remove_rule" with ruleId; or kind "handles" with x and/or instagram. Then call june_remember again.';
+  'Use kind "voice" with voice; kind "rule" with decision and text (plus observationKey when answering a proposal); kind "remove_rule" with ruleId; kind "handles" with x and/or instagram; or kind "reel_video" with draftId (from june_show) and videoUrl (the finished video\'s https link). Then call june_remember again.';
 
 const TOO_MANY_RULES = `This creator already has ${MAX_ACTIVE_RULES} active rules (the maximum). Ask which one to drop, remove it with june_remember kind "remove_rule", then try again.`;
 
@@ -129,6 +129,21 @@ export async function juneRemember(
         .where(eq(creators.id, creatorId));
       break;
     }
+
+    case "reel_video": {
+      // Scoped to the creator: another creator's draftId matches no row.
+      const [row] = await db
+        .update(drafts)
+        .set({ videoUrl: r.videoUrl, updatedAt: now })
+        .where(and(eq(drafts.id, r.draftId), eq(drafts.creatorId, creatorId)))
+        .returning({ id: drafts.id });
+      if (!row) {
+        return fail(
+          "No draft with that draftId for this creator. Use the draftId from the Make this Reel message or the june_show result, then call june_remember again.",
+        );
+      }
+      break;
+    }
   }
 
   const [rulesNow, voice] = await Promise.all([
@@ -137,5 +152,9 @@ export async function juneRemember(
   ]);
   // voiceSaved: a voice profile is on file for this creator after this call.
   const out: RememberOutput = { ok: true, rules: rulesNow, voiceSaved: voice !== null };
-  return ok(out, JSON.stringify(out));
+  const text =
+    r.kind === "reel_video"
+      ? `Reel saved on draft ${r.draftId}. To let the creator watch and post it from the card, call june_show with this draft again (same xText, igCaption and reel). ${JSON.stringify(out)}`
+      : JSON.stringify(out);
+  return ok(out, text);
 }
