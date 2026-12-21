@@ -797,16 +797,18 @@ function PostCardView(props: {
 
   const tweak = (how: TweakHow) => fire("Tweak", { draftId: props.draftId, how });
   // Both segments carry their name, so the chosen platform is never ambiguous.
+  // X is shown by its logo alone (the logo is its name); Instagram by its logo and name.
   const tabButton = (id: "x" | "ig", label: string, icon: ReactNode) => (
     <button
       type="button"
       role="tab"
       aria-selected={tab === id}
+      aria-label={id === "x" ? label : undefined}
       className={cx("jn-tab", tab === id && "is-on")}
       onClick={() => setTab(id)}
     >
       {icon}
-      {label}
+      {id === "x" ? null : label}
     </button>
   );
 
@@ -869,14 +871,20 @@ function PostCardView(props: {
           </span>
           {solo ? (
             <div className="jn-tabs">
-              <span className="jn-tab is-on">
-                {onX ? <XLogo width={13} height={13} /> : <InstagramLogo width={16} height={16} />}
-                {onX ? "X" : "Instagram"}
-              </span>
+              {onX ? (
+                <span className="jn-tab is-on" role="img" aria-label="X">
+                  <XLogo width={15} height={15} />
+                </span>
+              ) : (
+                <span className="jn-tab is-on">
+                  <InstagramLogo width={16} height={16} />
+                  Instagram
+                </span>
+              )}
             </div>
           ) : (
             <div className="jn-tabs" role="tablist" aria-label="Post to">
-              {tabButton("x", "X", <XLogo width={13} height={13} />)}
+              {tabButton("x", "X", <XLogo width={15} height={15} />)}
               {tabButton("ig", "Instagram", <InstagramLogo width={16} height={16} />)}
             </div>
           )}

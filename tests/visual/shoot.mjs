@@ -543,6 +543,8 @@ try {
   await profileFlow("dark", 390);
   await profileFlow("light", 720);
   await still({ theme: "light", w: 390, scenario: "norule" }, "norule");
+  await still({ theme: "dark", w: 720, scenario: "xonly" }, "xonly");
+  await still({ theme: "light", w: 390, scenario: "xonly" }, "xonly");
   await still({ theme: "dark", w: 390, scenario: "long" }, "long");
   await still({ theme: "light", w: 720, scenario: "long" }, "long");
   await still({ theme: "light", w: 390, scenario: "waiting" }, "waiting");
