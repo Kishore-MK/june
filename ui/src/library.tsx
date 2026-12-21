@@ -28,10 +28,21 @@ import {
   useState,
 } from "react";
 import { z } from "zod";
-import { ReelPlan } from "@/core/contracts";
+import { ProfileDraft, ReelPlan } from "@/core/contracts";
 import { reelHasAiVideo } from "@/reels/schemas";
+import {
+  cadenceLine,
+  GOAL_LABEL,
+  GOALS,
+  IG_CADENCE,
+  MAIN_PLATFORMS,
+  PLATFORM_LABEL,
+  TONE_LABEL,
+  TONES,
+  X_CADENCE,
+} from "@/site/onboarding/schema";
 import { juneActions, type RuleDecision, type TweakHow } from "./actions";
-import { type ReelUi, useCardView } from "./card-context";
+import { type ProfileState, type ReelUi, useCardView } from "./card-context";
 import { ChevronRight, InstagramLogo, Person, TrendUp, XLogo } from "./icons";
 
 /** One custom-action step, in the plan shape the renderer runs (`{ steps: [...] }`). */
@@ -1147,15 +1158,309 @@ const RuleProposal = defineComponent({
   component: ({ props }) => <RuleProposalView {...props} />,
 });
 
+// ---------- ProfileCard ----------
+
+type ProfileAnswers = Omit<ProfileDraft, "evidence">;
+
+function rhythmLine(c: ProfileDraft["cadence"]): string {
+  if (!c || (c.x === undefined && c.instagram === undefined)) return "Not set yet";
+  return cadenceLine({ x: c.x ?? 0, instagram: c.instagram ?? 0 });
+}
+
+function toneLine(tone: ProfileDraft["tone"]): string {
+  return tone?.length ? tone.map((t) => TONE_LABEL[t]).join(", ") : "Not set yet";
+}
+
+/** Tap choice (goal, tone, platform, cadence): outline pill, chosen = ink border on a grey fill. */
+function Choice({
+  on,
+  onClick,
+  children,
+  disabled,
+}: {
+  on: boolean;
+  onClick: () => void;
+  children: ReactNode;
+  disabled?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      className={cx("jn-choice", on && "is-on")}
+      aria-pressed={on}
+      onClick={onClick}
+      disabled={disabled}
+    >
+      {children}
+    </button>
+  );
+}
+
+/** The edit form: text for topics and audience, tap choices for the rest. */
+export function ProfileEditor({
+  initial,
+  disabled,
+  onSave,
+  onCancel,
+}: {
+  initial: ProfileAnswers;
+  disabled: boolean;
+  onSave: (answers: ProfileAnswers) => void;
+  onCancel: () => void;
+}) {
+  const [a, setA] = useState<ProfileAnswers>(initial);
+  const tone = a.tone ?? [];
+  const toggleTone = (t: (typeof TONES)[number]) =>
+    setA((v) => {
+      const now = v.tone ?? [];
+      const next = now.includes(t) ? now.filter((x) => x !== t) : [...now, t].slice(0, 4);
+      return { ...v, tone: next.length ? next : undefined };
+    });
+  const valid = a.topics.trim().length >= 2;
+  return (
+    <form
+      className="jn-pedit"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (valid) onSave({ ...a, topics: a.topics.trim(), audience: a.audience?.trim() ?? "" });
+      }}
+    >
+      <label className="jn-field">
+        <span className="jn-field__label">Posts about</span>
+        <input
+          className="jn-input"
+          value={a.topics}
+          maxLength={200}
+          onChange={(e) => setA({ ...a, topics: e.target.value })}
+        />
+      </label>
+      <label className="jn-field">
+        <span className="jn-field__label">For</span>
+        <input
+          className="jn-input"
+          value={a.audience ?? ""}
+          maxLength={160}
+          placeholder="Who it's for"
+          onChange={(e) => setA({ ...a, audience: e.target.value })}
+        />
+      </label>
+      <fieldset className="jn-field">
+        <legend className="jn-field__label">Goal</legend>
+        <div className="jn-choices">
+          {GOALS.map((g) => (
+            <Choice key={g} on={a.goal === g} onClick={() => setA({ ...a, goal: g })}>
+              {GOAL_LABEL[g]}
+            </Choice>
+          ))}
+        </div>
+      </fieldset>
+      <fieldset className="jn-field">
+        <legend className="jn-field__label">Posts a week on X</legend>
+        <div className="jn-choices">
+          {X_CADENCE.map((n) => (
+            <Choice
+              key={n}
+              on={a.cadence?.x === n}
+              onClick={() => setA({ ...a, cadence: { ...a.cadence, x: n } })}
+            >
+              {n}
+            </Choice>
+          ))}
+        </div>
+      </fieldset>
+      <fieldset className="jn-field">
+        <legend className="jn-field__label">Reels a week</legend>
+        <div className="jn-choices">
+          {IG_CADENCE.map((n) => (
+            <Choice
+              key={n}
+              on={a.cadence?.instagram === n}
+              onClick={() => setA({ ...a, cadence: { ...a.cadence, instagram: n } })}
+            >
+              {n}
+            </Choice>
+          ))}
+        </div>
+      </fieldset>
+      <fieldset className="jn-field">
+        <legend className="jn-field__label">Sounds (up to 4)</legend>
+        <div className="jn-choices">
+          {TONES.map((t) => (
+            <Choice
+              key={t}
+              on={tone.includes(t)}
+              disabled={!tone.includes(t) && tone.length >= 4}
+              onClick={() => toggleTone(t)}
+            >
+              {TONE_LABEL[t]}
+            </Choice>
+          ))}
+        </div>
+      </fieldset>
+      <fieldset className="jn-field">
+        <legend className="jn-field__label">Mostly on</legend>
+        <div className="jn-choices">
+          {MAIN_PLATFORMS.map((m) => (
+            <Choice
+              key={m}
+              on={a.mainPlatform === m}
+              onClick={() => setA({ ...a, mainPlatform: m })}
+            >
+              {PLATFORM_LABEL[m]}
+            </Choice>
+          ))}
+        </div>
+      </fieldset>
+      <div className="jn-pair">
+        <button type="submit" className="jn-btn jn-btn--primary" disabled={disabled || !valid}>
+          Save
+        </button>
+        <Pill variant="soft" disabled={disabled} onClick={onCancel}>
+          Cancel
+        </Pill>
+      </div>
+    </form>
+  );
+}
+
+/** "What June learned about you": the profile Claude filled from the creator's posts. */
+export function ProfileView({
+  profile,
+  state,
+  disabled,
+  fire,
+}: {
+  profile: ProfileDraft;
+  state: ProfileState;
+  disabled: boolean;
+  fire: (name: string, params: Record<string, unknown>) => void;
+}) {
+  const { evidence, ...initial } = profile;
+  const [answers, setAnswers] = useState<ProfileAnswers>(initial);
+  const [editing, setEditing] = useState(false);
+  const saving = state === "saving";
+  const save = (a: ProfileAnswers, edited: boolean) => {
+    setAnswers(a);
+    setEditing(false);
+    fire("SaveProfile", { answers: a, edited });
+  };
+  // Evidence describes what Claude saw; once the creator changes a field it no longer applies.
+  const why = (key: keyof ProfileAnswers) =>
+    JSON.stringify(answers[key] ?? null) === JSON.stringify(initial[key] ?? null)
+      ? evidence?.[key]
+      : undefined;
+  const rows: [string, string, string | undefined][] = [
+    ["Posts about", answers.topics, why("topics")],
+    ["For", answers.audience?.trim() || "Not said yet", why("audience")],
+    ["Goal", answers.goal ? GOAL_LABEL[answers.goal] : "Not set yet", why("goal")],
+    ["Rhythm", rhythmLine(answers.cadence), why("cadence")],
+    ["Sounds", toneLine(answers.tone), why("tone")],
+    [
+      "Mostly on",
+      answers.mainPlatform ? PLATFORM_LABEL[answers.mainPlatform] : "Not set yet",
+      why("mainPlatform"),
+    ],
+  ];
+  return (
+    <section className="jn-profile" aria-label="What June learned about you" aria-busy={saving}>
+      <h3 className="jn-profile__title">What June learned about you</h3>
+      {editing ? (
+        <ProfileEditor
+          initial={answers}
+          disabled={disabled || saving}
+          onSave={(a) => save(a, true)}
+          onCancel={() => setEditing(false)}
+        />
+      ) : (
+        <>
+          <dl className="jn-prows">
+            {rows.map(([label, value, because]) => (
+              <div key={label} className="jn-prow">
+                <dt>{label}</dt>
+                <dd>
+                  <span className="jn-prow__value">{value}</span>
+                  {because ? <span className="jn-prow__why">{because}</span> : null}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          {state === "saved" ? (
+            <p className="jn-profile__done" role="status">
+              <span className="jn-sdot" aria-hidden />
+              Saved. June will use this.
+            </p>
+          ) : (
+            <>
+              {state === "error" ? (
+                <p className="jn-rule__error">
+                  <span className="jn-sdot jn-sdot--outline" aria-hidden />
+                  Couldn't save that. Try again.
+                </p>
+              ) : null}
+              <div className="jn-pair">
+                <Pill
+                  variant="primary"
+                  disabled={disabled || saving}
+                  onClick={() => save(answers, false)}
+                >
+                  {saving ? "Saving…" : "Looks right"}
+                </Pill>
+                <Pill variant="soft" disabled={disabled || saving} onClick={() => setEditing(true)}>
+                  Edit
+                </Pill>
+              </div>
+            </>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+const ProfileCard = defineComponent({
+  name: "ProfileCard",
+  description:
+    "What June learned about the creator from their posts (june_show `profile`), with Looks right / Edit built in. Put it right after CardHeader.",
+  props: z.object({
+    // The ProfileDraft object, copied as is (its shape is in june_show's input schema).
+    profile: z.record(z.string(), z.unknown()),
+  }),
+  component: ({ props }) => {
+    const fire = useFire();
+    const streaming = useIsStreaming();
+    const view = useCardView();
+    const profile = ProfileDraft.safeParse(props.profile).data;
+    if (!profile) return null;
+    return (
+      <ProfileView
+        profile={profile}
+        state={view.profile}
+        disabled={streaming || view.preview}
+        fire={fire}
+      />
+    );
+  },
+});
+
 // ---------- Library ----------
 
 export const juneLibrary = createLibrary({
   root: "Stack",
-  components: [Stack, CardHeader, RuleProposal, PostCard, TrendChip, ScoreBadge, Text, Button],
+  components: [
+    Stack,
+    CardHeader,
+    ProfileCard,
+    RuleProposal,
+    PostCard,
+    TrendChip,
+    ScoreBadge,
+    Text,
+    Button,
+  ],
   componentGroups: [
     {
       name: "Card",
-      components: ["Stack", "CardHeader", "RuleProposal", "PostCard"],
+      components: ["Stack", "CardHeader", "ProfileCard", "RuleProposal", "PostCard"],
       notes: [
         "- A card is root = Stack([header, rule, idea1, idea2, idea3]): one CardHeader, at most one RuleProposal, then 1-3 PostCards side by side (they show as a swipeable deck).",
         "- PostCard already has its buttons. Do not add Buttons for posting, copying, tweaking or skipping.",

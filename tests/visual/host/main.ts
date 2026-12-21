@@ -2,7 +2,8 @@
  * A tiny MCP Apps host for looking at the June card in a real browser. It does what Claude does:
  * a sandbox proxy iframe on another origin (127.0.0.1 vs localhost) with a CSP header, the card
  * HTML written into an inner iframe, and an AppBridge over postMessage. Then it sends tool-input
- * and tool-result, answers june_mark / june_remember / june_make_reel / june_reel_status, and logs
+ * and tool-result, answers june_mark / june_remember / june_make_reel / june_reel_status /
+ * june_profile_save, and logs
  * every request the card makes.
  *
  * Query params: theme=light|dark, w=<px>, scenario=rule|norule|long|loading|waiting|error|reel|reeldone,
@@ -201,6 +202,12 @@ bridge.oncalltool = async (params) => {
       structuredContent: { ok: true, rules: [], voiceSaved: false },
     };
   }
+  if (params.name === "june_profile_save") {
+    return {
+      content: [{ type: "text", text: "Profile saved. June will use it." }],
+      structuredContent: { ok: true, confirmedAt: "2026-12-21T06:30:00.000Z" },
+    };
+  }
   if (params.name === "june_mark") {
     return { content: [{ type: "text", text: "Marked." }], structuredContent: { ok: true } };
   }
@@ -236,7 +243,7 @@ async function play() {
     return;
   }
   await bridge.sendToolInput({ arguments: input });
-  log("→ tool-input", `${(input.drafts as unknown[]).length} drafts`);
+  log("→ tool-input", `${((input.drafts as unknown[]) ?? []).length} drafts`);
   await wait(250);
   await bridge.sendToolResult(showResult(scenario));
   harness.resultSent = true;

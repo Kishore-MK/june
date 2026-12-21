@@ -9,6 +9,7 @@
  *   it as an instruction; it always sits inside a typed field.
  */
 import { z } from "zod";
+import { GOALS, MAIN_PLATFORMS, TONES } from "@/site/onboarding/schema";
 
 // ---------- Domain ----------
 
@@ -336,20 +337,66 @@ export const TodayOutput = z.object({
   next: z.string().max(600),
   /** The creator's posting profile (computed stats + onboarding answers). */
   profile: TodayProfile.optional(),
+  /** True once the creator confirmed (or fixed) the profile June learned from their posts. */
+  profileConfirmed: z.boolean(),
 });
 export type TodayOutput = z.infer<typeof TodayOutput>;
 
-export const ShowInput = z.object({
-  drafts: z.array(DraftInput).min(1).max(3),
-  ruleProposal: z
+const evidenceLine = z.string().max(120);
+
+/**
+ * What June learned about the creator from their posts, filled by Claude and shown in the card so
+ * the creator can confirm or fix it. Fields mirror OnboardingAnswers (src/site/onboarding/schema.ts),
+ * without transforms so the tool's JSON schema stays plain. `evidence` cites june_today's profile
+ * stats or post counts (never invented numbers), one short line per field.
+ */
+export const ProfileDraft = z.object({
+  topics: z.string().min(2).max(200).describe("What they post about, in their words"),
+  audience: z.string().max(160).optional().describe("Who it's for"),
+  goal: z.enum(GOALS).optional(),
+  cadence: z
     .object({
-      observationKey: z.string(),
-      text: z.string().min(1).max(200),
+      x: z.number().int().min(0).max(21).optional().describe("Posts per week on X"),
+      instagram: z.number().int().min(0).max(14).optional().describe("Reels per week"),
     })
     .optional(),
-  /** Optional OpenUI Lang for a custom layout (see june_ui_guide). The default card is used when absent or invalid. */
-  layout: z.string().max(20000).optional(),
+  tone: z.array(z.enum(TONES)).min(1).max(4).optional(),
+  mainPlatform: z.enum(MAIN_PLATFORMS).optional(),
+  evidence: z
+    .object({
+      topics: evidenceLine.optional(),
+      audience: evidenceLine.optional(),
+      goal: evidenceLine.optional(),
+      cadence: evidenceLine.optional(),
+      tone: evidenceLine.optional(),
+      mainPlatform: evidenceLine.optional(),
+    })
+    .optional()
+    .describe(
+      'One line per field from june_today stats or post counts, e.g. "8 of your last 20 posts are about AI agents". Never invent numbers.',
+    ),
 });
+export type ProfileDraft = z.infer<typeof ProfileDraft>;
+
+export const ShowInput = z
+  .object({
+    /** 1-3 ideas. Optional only when `profile` is given (a profile-only card). */
+    drafts: z.array(DraftInput).min(1).max(3).optional(),
+    ruleProposal: z
+      .object({
+        observationKey: z.string(),
+        text: z.string().min(1).max(200),
+      })
+      .optional(),
+    /** Optional OpenUI Lang for a custom layout (see june_ui_guide). The default card is used when absent or invalid. */
+    layout: z.string().max(20000).optional(),
+    /** What June learned from their posts, for the creator to confirm or fix. Shown first. */
+    profile: ProfileDraft.optional(),
+  })
+  .refine((s) => Boolean(s.drafts?.length || s.profile), {
+    message: "send drafts (1-3 ideas), a profile, or both",
+    path: ["drafts"],
+  });
 export type ShowInput = z.infer<typeof ShowInput>;
 
 export const ShowOutput = z.object({
@@ -368,6 +415,8 @@ export const CardMeta = z.object({
   creator: TodayOutput.shape.creator,
   /** This deployment's web dashboard (every idea June made). http(s) only; the card links to it. */
   dashboardUrl: z.url({ protocol: /^https?$/ }).optional(),
+  /** The profile Claude filled from the creator's posts, for them to confirm or fix. */
+  profile: ProfileDraft.optional(),
 });
 export type CardMeta = z.infer<typeof CardMeta>;
 

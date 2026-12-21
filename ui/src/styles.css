@@ -957,6 +957,153 @@ h2 {
   resize: none;
 }
 
+/* ---------- Profile ("What June learned about you") ---------- */
+
+.jn-profile {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px;
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.jn-profile__title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+}
+
+.jn-prows {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  border-top: 1px solid var(--line);
+}
+
+.jn-prow {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.jn-prow dt {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.jn-prow dd {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.jn-prow__value {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.jn-prow__why {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.jn-profile__done {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.jn-pedit {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.jn-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.jn-field__label {
+  padding: 0;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.jn-input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+}
+
+.jn-input:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.jn-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.jn-choice {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition:
+    border-color 200ms var(--ease),
+    background-color 200ms var(--ease);
+}
+
+.jn-choice.is-on {
+  border-color: var(--ink);
+  background: var(--fill);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.jn-choice:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
 /* ---------- Deck ---------- */
 
 .jn-deck {
