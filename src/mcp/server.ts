@@ -56,6 +56,11 @@ export const SERVER_INSTRUCTIONS = [
   ].join(" "),
 ].join("\n\n");
 
+/** SERVER_INSTRUCTIONS plus where this deployment's dashboard lives, for "where's my history?". */
+export function serverInstructions(dashboardUrl: string): string {
+  return `${SERVER_INSTRUCTIONS}\n\nThe creator's June dashboard (${dashboardUrl}) shows every idea June gave them, what they posted and how it did, what June learned and their Monid spend. They sign in there with the Monid key they connected June with. Share the link when they ask for their history, past ideas, stats or a dashboard.`;
+}
+
 const NOT_SIGNED_IN =
   "This request isn't signed in to June. Ask the creator to reconnect June in Claude's connector settings, then call the tool again.";
 

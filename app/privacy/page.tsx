@@ -30,7 +30,10 @@ export default function PrivacyPage() {
           <li>
             Your Monid key, encrypted. June uses it only to fetch public posts and trends for you.
           </li>
-          <li>The drafts June writes with you, and whether you posted them.</li>
+          <li>
+            The drafts June writes with you, and whether you posted them. You can see them all on{" "}
+            <Link href="/dashboard">your dashboard</Link>.
+          </li>
           <li>Stats on your public posts (likes, replies, shares), so June learns what works.</li>
           <li>The rules you say Yes to, and the ones you say No to, so June never asks twice.</li>
           <li>A short note on your writing voice, made from your public posts.</li>
@@ -58,9 +61,10 @@ export default function PrivacyPage() {
 
         <h2>Delete everything</h2>
         <p>
-          To stop June: in Claude, open Settings, then Connectors, and remove June. To delete your
-          data, email <a href={PRIVACY_CONTACT}>{PRIVACY_CONTACT_LABEL}</a> and we will delete it
-          and confirm.
+          To stop June: in Claude, open Settings, then Connectors, and remove June, or tap
+          &ldquo;Sign Claude out of June&rdquo; on <Link href="/dashboard">your dashboard</Link>. To
+          delete your data, email <a href={PRIVACY_CONTACT}>{PRIVACY_CONTACT_LABEL}</a> and we will
+          delete it and confirm.
         </p>
 
         <p className={s.note}>Last updated {PRIVACY_UPDATED}.</p>

@@ -29,9 +29,26 @@
 /* ---------- Nav ---------- */
 
 .nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
   max-width: var(--page-max);
   margin: 0 auto;
   padding: 1.25rem var(--gutter) 0;
+}
+
+.navLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.5rem;
+  padding: 0 1.1rem;
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  font-size: 0.92rem;
+  font-weight: 600;
+  text-decoration: none;
 }
 
 .brand {
