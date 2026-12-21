@@ -163,6 +163,10 @@ export const drafts = pgTable(
     reel: jsonb("reel").$type<Record<string, unknown>>(),
     /** Link to the finished Reel video once Claude made it (e.g. with Higgsfield). http(s) only. */
     videoUrl: text("video_url"),
+    /** Higgsfield job id while June makes this Reel on the creator's Higgsfield account. */
+    reelJobId: text("reel_job_id"),
+    /** Where the Reel job is: queued, running, done or failed. Null until "Make this Reel". */
+    reelStatus: text("reel_status", { enum: ["queued", "running", "done", "failed"] }),
     trend: text("trend").notNull(),
     why: text("why").notNull(),
     score: integer("score").notNull(),
@@ -233,3 +237,64 @@ export const monidCalls = pgTable(
   },
   (t) => [index("monid_calls_creator_idx").on(t.creatorId, t.createdAt)],
 );
+
+/** Services a creator can connect to June from the dashboard (June signs in to their MCP servers). */
+export const CONNECT_PROVIDERS = ["monid", "higgsfield"] as const;
+export type ConnectProvider = (typeof CONNECT_PROVIDERS)[number];
+
+/**
+ * June's own OAuth client registration at another MCP server's authorization server
+ * (dynamic client registration). One row per provider and redirect URI.
+ */
+export const mcpClients = pgTable(
+  "mcp_clients",
+  {
+    provider: text("provider", { enum: CONNECT_PROVIDERS }).notNull(),
+    redirectUri: text("redirect_uri").notNull(),
+    clientId: text("client_id").notNull(),
+    /** AES-256-GCM ciphertext (src/auth/crypto.ts), null for public clients. */
+    clientSecretEnc: text("client_secret_enc"),
+    /** The registration response, minus any secret. */
+    metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.provider, t.redirectUri] })],
+);
+
+/** A creator's sign-in to Monid or Higgsfield, made from the June dashboard. Tokens are encrypted. */
+export const connections = pgTable(
+  "connections",
+  {
+    creatorId: uuid("creator_id")
+      .notNull()
+      .references(() => creators.id, { onDelete: "cascade" }),
+    provider: text("provider", { enum: CONNECT_PROVIDERS }).notNull(),
+    accessTokenEnc: text("access_token_enc").notNull(),
+    refreshTokenEnc: text("refresh_token_enc"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    scope: text("scope"),
+    /** What to show in the dashboard, such as the account email or name. Never a token. */
+    accountLabel: text("account_label"),
+    /** Provider workspace June acts in (Monid x-workspace-id, Higgsfield workspace), if any. */
+    workspaceId: text("workspace_id"),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.creatorId, t.provider] })],
+);
+
+/** Pending dashboard sign-ins to Monid or Higgsfield (OAuth state + PKCE verifier). Short-lived. */
+export const connectStates = pgTable("connect_states", {
+  /** sha256 of the state value sent to the provider. */
+  stateHash: text("state_hash").primaryKey(),
+  creatorId: uuid("creator_id")
+    .notNull()
+    .references(() => creators.id, { onDelete: "cascade" }),
+  provider: text("provider", { enum: CONNECT_PROVIDERS }).notNull(),
+  codeVerifierEnc: text("code_verifier_enc").notNull(),
+  redirectUri: text("redirect_uri").notNull(),
+  /** Same-origin path to return to afterwards, such as /dashboard. */
+  returnTo: text("return_to").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: createdAt(),
+});
