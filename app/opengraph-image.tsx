@@ -1,7 +1,7 @@
 import { ImageResponse } from "next/og";
 import { siteBaseUrl } from "@/site/install";
 
-export const alt = "June: know what to post, every day. Your posting buddy inside Claude.";
+export const alt = "June: Claude, 100× better at making content.";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -45,7 +45,7 @@ export default async function Image() {
 
       <div style={{ display: "flex", flexDirection: "column" }}>
         <div style={{ display: "flex", fontSize: 128, lineHeight: 0.95, letterSpacing: -7 }}>
-          Know what to post.
+          Claude, 100× better
         </div>
         <div
           style={{
@@ -56,7 +56,7 @@ export default async function Image() {
             color: MUTED,
           }}
         >
-          Every day.
+          at making content.
         </div>
       </div>
 
