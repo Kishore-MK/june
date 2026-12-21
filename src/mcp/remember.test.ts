@@ -219,9 +219,7 @@ describe.skipIf(!hasDb)("june_mark", () => {
 
   async function showOne(creatorCtx: ReturnType<typeof makeCtx>) {
     const res = await juneShow(creatorCtx, {
-      drafts: [
-        { xText: "A draft", igCaption: "A caption", trend: "evergreen", why: "w", score: 5 },
-      ],
+      drafts: [{ xText: "A draft", trend: "evergreen", why: "w", score: 5 }],
     });
     return success(res).draftIds[0] ?? "";
   }

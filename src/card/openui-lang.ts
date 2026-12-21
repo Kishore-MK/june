@@ -8,8 +8,10 @@ import type { CardMeta, ReelPlan } from "@/core/contracts";
 export interface CardContent {
   drafts: ReadonlyArray<{
     id: string;
-    xText: string;
-    igCaption: string;
+    /** Absent (or "") when the idea is not for X. */
+    xText?: string | undefined;
+    /** Absent (or "") when the idea is not for Instagram; a Reel's caption otherwise. */
+    igCaption?: string | undefined;
     trend: string;
     why: string;
     score: number;
@@ -107,7 +109,7 @@ export function draftsToOpenUI(meta: CardContent): string {
   ideas.forEach((d, i) => {
     const name = `idea${i + 1}`;
     children.push(name);
-    const args = [d.id, d.xText, d.igCaption, d.trend, d.why].map(olString);
+    const args = [d.id, d.xText ?? "", d.igCaption ?? "", d.trend, d.why].map(olString);
     args.push(olNumber(d.score));
     if (d.reel) args.push(olReel(d.reel));
     lines.push(`${name} = PostCard(${args.join(", ")})`);

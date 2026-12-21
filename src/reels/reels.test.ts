@@ -168,7 +168,6 @@ function errorText<T>(r: ToolResult<T>): string {
 
 const DRAFT: DraftInput = {
   xText: "Cinnamon > syrup. Fight me.",
-  igCaption: "The $2 upgrade",
   trend: "evergreen",
   why: "Spicy takes win",
   score: 7,
@@ -217,8 +216,8 @@ describe.skipIf(!hasDb)("june_show + june_remember with a Reel", () => {
         videoUrl: "https://cdn.higgsfield.ai/a.mp4",
       }),
     );
-    // Shown again without the reel: the saved plan and the video come back.
-    const again = await juneShow(ctx, { drafts: [DRAFT] });
+    // Shown again (same xText and reel, as june_remember asks): the plan and the video come back.
+    const again = await juneShow(ctx, { drafts: [{ ...DRAFT, reel: BROLL_PLAN }] });
     if (again.isError) throw new Error("show failed");
     const meta = CardMeta.parse(again._meta);
     expect(meta.drafts[0]?.reel).toEqual(BROLL_PLAN);

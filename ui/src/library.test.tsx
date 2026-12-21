@@ -239,6 +239,33 @@ describe("Reels and the exact X preview", () => {
     expect(html.replace(/↗/g, "")).not.toMatch(/\p{Extended_Pictographic}/u);
   });
 
+  it("shows only the idea's platforms: no switch for an X-only or a Reel-only idea", () => {
+    const one = { trend: "evergreen", why: "w", score: 7 };
+    const xOnly = render(
+      idleCardView,
+      draftsToOpenUI({ drafts: [{ id: ID, ...one, xText: "Only on X" }] }),
+    );
+    expect(xOnly).toContain("Only on X");
+    expect(xOnly).not.toContain('role="tablist"');
+    expect(xOnly).not.toContain("Instagram");
+
+    const reelOnly = render(
+      idleCardView,
+      draftsToOpenUI({ drafts: [{ id: ID, ...one, igCaption: REEL.caption, reel: REEL }] }),
+    );
+    expect(reelOnly).not.toContain('role="tablist"');
+    expect(reelOnly).toContain("Instagram");
+    expect(reelOnly).toContain(REEL.hook);
+    expect(reelOnly).toContain("Make this Reel");
+    expect(reelOnly).not.toContain("Post on");
+
+    const both = render(
+      idleCardView,
+      draftsToOpenUI({ drafts: [{ id: ID, ...one, xText: "On X", reel: REEL }] }),
+    );
+    expect(both).toContain('role="tablist"');
+  });
+
   it("Make this Reel: cost, making, connect and Watch Reel states, one black pill each", () => {
     const base = {
       fire: () => {},
