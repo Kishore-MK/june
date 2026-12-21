@@ -1,0 +1,58 @@
+{
+  "_source": "Real Monid run of crawl4ai /x/user-tweets on 2026-12-21 (status COMPLETED, cost $0.00013). Trimmed to 3 rows; names, text, ids and media URLs replaced with synthetic values; field names, types and numbers kept.",
+  "rows": [
+    {
+      "author": "creator_1",
+      "created": "2025-08-04T16:53:16Z",
+      "id": "2407545582257275331",
+      "in_reply_to_id": null,
+      "in_reply_to_user": null,
+      "is_quote": true,
+      "is_reply": false,
+      "is_retweet": false,
+      "likes": 112442,
+      "quotes": 14,
+      "replies": 75,
+      "retweets": 4423,
+      "text": "Sample post text (1981) #sample",
+      "url": "https://x.com/creator_1/status/2407545582257275331"
+    },
+    {
+      "author": "creator_1",
+      "created": "2025-07-28T15:43:49Z",
+      "id": "7767250320813421191",
+      "in_reply_to_id": null,
+      "in_reply_to_user": null,
+      "is_quote": true,
+      "is_reply": false,
+      "is_retweet": false,
+      "likes": 198049,
+      "quotes": 599,
+      "replies": 5060,
+      "retweets": 9207,
+      "text": "Sample post text (5219) #sample",
+      "url": "https://x.com/creator_1/status/7767250320813421191"
+    },
+    {
+      "author": "creator_1",
+      "created": "2025-06-20T13:31:52Z",
+      "id": "3114933222372472509",
+      "in_reply_to_id": null,
+      "in_reply_to_user": null,
+      "is_quote": true,
+      "is_reply": false,
+      "is_retweet": false,
+      "likes": 121672,
+      "quotes": 380,
+      "replies": 2365,
+      "retweets": 3201,
+      "text": "Sample post text (1343) #sample",
+      "url": "https://x.com/creator_1/status/3114933222372472509"
+    }
+  ],
+  "data": {
+    "meta": {
+      "partial": false
+    }
+  }
+}

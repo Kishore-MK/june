@@ -1,0 +1,66 @@
+{
+  "_source": "Real Monid run of anyapi /twitter.user_posts on 2026-12-21 (status COMPLETED, cost $0.00025). Trimmed to 3 rows; names, text, ids and media URLs replaced with synthetic values; field names, types and numbers kept.",
+  "data": {
+    "nextCursor": "cur_S0SDC3SA7WqShe4rGzLrSw",
+    "tweets": [
+      {
+        "authorHandle": "creator_1",
+        "bookmarks": 849,
+        "createdUtc": 1797606007,
+        "id": "5420248481164830631",
+        "inReplyToId": null,
+        "inReplyToUsername": null,
+        "isPinned": false,
+        "isReply": false,
+        "lang": "en",
+        "likes": 46180,
+        "quotes": 111,
+        "replies": 678,
+        "retweets": 854,
+        "source": "",
+        "text": "Sample post text (0181) #sample",
+        "url": "https://x.com/creator_1/status/5420248481164830631",
+        "views": 1316541
+      },
+      {
+        "authorHandle": "creator_1",
+        "bookmarks": 172,
+        "createdUtc": 1797461274,
+        "id": "0533364271756625440",
+        "inReplyToId": null,
+        "inReplyToUsername": null,
+        "isPinned": false,
+        "isReply": false,
+        "lang": "en",
+        "likes": 4839,
+        "quotes": 129,
+        "replies": 376,
+        "retweets": 284,
+        "source": "",
+        "text": "Sample post text (5502) #sample",
+        "url": "https://x.com/creator_1/status/0533364271756625440",
+        "views": 522681
+      },
+      {
+        "authorHandle": "creator_1",
+        "bookmarks": 242,
+        "createdUtc": 1797373125,
+        "id": "4573190339205520557",
+        "inReplyToId": null,
+        "inReplyToUsername": null,
+        "isPinned": false,
+        "isReply": false,
+        "lang": "en",
+        "likes": 13407,
+        "quotes": 44,
+        "replies": 325,
+        "retweets": 334,
+        "source": "",
+        "text": "Sample post text (4792) #sample",
+        "url": "https://x.com/creator_1/status/4573190339205520557",
+        "views": 377481
+      }
+    ]
+  },
+  "found": true
+}

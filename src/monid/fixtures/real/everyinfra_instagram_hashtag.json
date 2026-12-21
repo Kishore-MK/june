@@ -1,0 +1,63 @@
+{
+  "_source": "Real Monid run of everyinfra /instagram/hashtag on 2026-12-21 (status COMPLETED, cost $0.000556). Trimmed to 3 rows; names, text, ids and media URLs replaced with synthetic values; field names, types and numbers kept.",
+  "results": [
+    {
+      "post_id": "Sx358413461",
+      "url": "https://www.instagram.com/reel/Sx358413461/",
+      "text": "Sample post text (9094) #sample",
+      "media_type": "video",
+      "like_count": 12782,
+      "comment_count": 6288,
+      "author_username": "creator_1",
+      "posted_at": "2026-12-18T22:49:11+00:00",
+      "id": "9880767501049473516",
+      "product_type": "clips",
+      "duration_sec": 73,
+      "duration_estimated": true,
+      "video_hd_height": 1920,
+      "author_is_verified": false,
+      "author_is_private": false,
+      "platform": "instagram",
+      "duration_seconds": 73
+    },
+    {
+      "post_id": "Sx355157204",
+      "url": "https://www.instagram.com/reel/Sx355157204/",
+      "text": "Sample post text (0630) #sample",
+      "media_type": "video",
+      "like_count": 185957,
+      "comment_count": 386,
+      "author_username": "creator_2",
+      "posted_at": "2026-09-18T23:39:48+00:00",
+      "id": "0304502552864446340",
+      "product_type": "clips",
+      "duration_sec": 16,
+      "duration_estimated": true,
+      "video_hd_height": 1920,
+      "author_is_verified": false,
+      "author_is_private": false,
+      "platform": "instagram",
+      "duration_seconds": 16
+    },
+    {
+      "post_id": "Sx530345521",
+      "url": "https://www.instagram.com/reel/Sx530345521/",
+      "text": "Sample post text (4552) #sample",
+      "media_type": "video",
+      "like_count": 214,
+      "comment_count": 82,
+      "author_username": "creator_3",
+      "posted_at": "2026-12-19T21:59:27+00:00",
+      "id": "0751441317231055011",
+      "product_type": "clips",
+      "duration_sec": 8,
+      "duration_estimated": true,
+      "video_hd_height": 1920,
+      "author_is_verified": true,
+      "author_is_private": false,
+      "platform": "instagram",
+      "duration_seconds": 8
+    }
+  ],
+  "count": 8
+}

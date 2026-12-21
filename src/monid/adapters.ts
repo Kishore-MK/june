@@ -5,10 +5,12 @@
  * Sources and verification status (see the PR's "Verified vs unverified endpoint shapes"):
  * - Provider/endpoint names, method (all POST), price and output field lists: Monid's public cards,
  *   https://api.monid.ai/public/v1/providers/{provider}/endpoints/{endpoint} (fetched 2026-12-20).
- * - Input names: the cards carry no input schema (that needs `POST /v1/inspect` with a key), so they
- *   come from the vendors' own docs, or from a sibling Monid card (marked UNVERIFIED below).
- * - No shape here has been checked against a real Monid response yet: no MONID_API_KEY was
- *   available. The readers accept a few envelopes, and anything unrecognized falls back.
+ * - Input names: checked against `POST /v1/inspect` for every endpoint below (2026-12-21).
+ * - Output shapes: checked against one real Monid run per endpoint (2026-12-21); trimmed copies are
+ *   in fixtures/real/. The readers still accept a few envelopes, and anything unrecognized falls back.
+ * - AnyAPI endpoints get `max_cost_usd` in the body. Without it AnyAPI caps the call at one route's
+ *   listed price (or the dearest healthy route's, which Monid then refuses against `maxCost`), and a
+ *   busy cheapest route fails the run instead of failing over (seen 2026-12-21).
  */
 import type { Post } from "@/core/contracts";
 import {
@@ -64,16 +66,20 @@ export const LIMITS = {
   igUserPostsFree: 36,
   /** everyinfra /instagram/user_posts: billed per result. */
   igUserPostsPaid: 12,
-  /** everyinfra /twitter/search: billed per result. */
-  xSearchPaid: 10,
-  /** everyinfra /instagram/hashtag: billed per result. */
+  /** everyinfra /twitter/search: billed per block of 20 requested rows, so ask for a full block. */
+  xSearchPaid: 20,
+  /** everyinfra /instagram/hashtag: billed per block of 30 requested rows (one block). */
   igHashtagPaid: 8,
   /** Topics searched per trends() call (keywords on X, hashtags on Instagram). */
   topics: 2,
 } as const;
 
 function ok(posts: (Post | null)[]): Normalized {
-  return { status: "ok", posts: dedupe(posts.filter((p): p is Post => p !== null)) };
+  const kept = dedupe(posts.filter((p): p is Post => p !== null));
+  // Rows came back but none was usable (everyinfra /twitter/search sometimes returns rows with no
+  // text, likes or date): treat it as unrecognized so the chain tries the next endpoint.
+  if (posts.length > 0 && kept.length === 0) return { status: "unrecognized" };
+  return { status: "ok", posts: kept };
 }
 
 // AnyAPI wraps every answer as { found, reason?, data } (getanyapi.com/docs/api-reference/*):
@@ -107,16 +113,15 @@ function fromAnyapiTweet(t: unknown, handle: string): Post | null {
 
 /**
  * anyapi /twitter.user_posts — $0.0003/call (default route), one page of about 20 posts.
- * Input `{ handle }`: AnyAPI's schema (getanyapi.com/docs/api-reference/x-twitter/user-posts.md,
- * required `handle`, alias `username`). Output `output.data.tweets[]`: Monid card summary + AnyAPI
- * schema (createdUtc = epoch seconds).
+ * Input `{ handle, max_cost_usd }` (inspect: `handle` required). Output `output.data.tweets[]`
+ * (real run: ~18 tweets, createdUtc = epoch seconds, likes/replies/retweets/quotes/views).
  */
 export const anyapiUserPosts: EndpointSpec<UserArgs> = {
   provider: "anyapi",
   endpoint: "/twitter.user_posts",
   maxCost: 0.001,
   price: "$0.0003 per call",
-  body: ({ handle }) => ({ handle }),
+  body: ({ handle }) => ({ handle, max_cost_usd: 0.001 }),
   normalize(output, { handle }) {
     const rows = anyapiRows(output, "tweets");
     if (rows === "not_found") return { status: "not_found" };
@@ -170,16 +175,16 @@ export const crawl4aiUserTweets: EndpointSpec<UserArgs> = {
 
 /**
  * anyapi /twitter.search — $0.0004/call, one native page of about 20 tweets.
- * Input `{ query, queryType }`: AnyAPI schema (x-twitter/search.md; query required, queryType
+ * Input `{ query, queryType, max_cost_usd }` (inspect: query required, queryType
  * Latest|Top|Photos|Videos). Output `output.data.items[]` with likeCount, replyCount, retweetCount,
- * quoteCount, viewCount, createdUtc, authorUsername: Monid card summary.
+ * quoteCount, viewCount, createdUtc, authorUsername (real run: 25 items, $0.0007, ~15 s).
  */
 export const anyapiSearch: EndpointSpec<TopicArgs> = {
   provider: "anyapi",
   endpoint: "/twitter.search",
   maxCost: 0.001,
   price: "$0.0004 per call",
-  body: ({ topic }) => ({ query: topic, queryType: "Top" }),
+  body: ({ topic }) => ({ query: topic, queryType: "Top", max_cost_usd: 0.001 }),
   normalize(output) {
     const rows = anyapiRows(output, "items");
     if (rows === "not_found") return { status: "ok", posts: [] };
@@ -209,11 +214,11 @@ export const anyapiSearch: EndpointSpec<TopicArgs> = {
 };
 
 /**
- * everyinfra /twitter/search — $0.000792/result, capped at 10.
- * Input `{ keyword, limit }`: everyinfra.com/en/twitter-api/search (keyword required); `limit` from
- * the Monid card ("Supports page_token, sort, limit"). Output `results[]` with like_count,
- * retweet_count, reply_count, quote_count, view_count, posted_at (ISO, or X's legacy string):
- * everyinfra docs. UNVERIFIED: whether Monid's `output` is everyinfra's envelope or the bare list.
+ * everyinfra /twitter/search — $0.000792 per block of 20 requested rows.
+ * Input `{ keyword, limit }` (inspect: keyword required, accepts X search operators). Output
+ * `output.results[]` with like_count, retweet_count, reply_count, quote_count, posted_at (ISO),
+ * author_username. Some real runs return rows with only id, url and view_count: `ok()` then falls
+ * back.
  */
 export const everyinfraSearch: EndpointSpec<TopicArgs> = {
   provider: "everyinfra",
@@ -262,11 +267,9 @@ function igId(r: Record<string, unknown>, ...idKeys: string[]): string {
 
 /**
  * sft /free/instagram/posts — free (shared 50/hour, 200/day per workspace), about a minute per call.
- * UNVERIFIED input `{ handle, limit }`: the card documents `limit` (12 default, 36 max); `handle` is
- * the name the sibling card sft /free/instagram/reels uses ("pass nextCursor as cursor with the same
- * handle"). A wrong name fails Monid's input validation (400, not charged) and falls back.
- * Output fields id, url, author, text, mediaType, likes, comments, views, postedAt: card summary.
- * UNVERIFIED envelope (array, posts[], data[] or results[] are all accepted).
+ * Input `{ handle, limit }` (inspect: handle required, limit 1-36). Output `output.posts[]` with id
+ * (shortcode), url, author `{ handle, displayName }`, text, mediaType, likes, comments, views,
+ * postedAt (real run: 36 posts, ~23 s, async).
  */
 export const sftPosts: EndpointSpec<UserArgs> = {
   provider: "sft",
@@ -292,7 +295,7 @@ export const sftPosts: EndpointSpec<UserArgs> = {
           platform: "instagram",
           id,
           url: safeUrl(r.url) ?? (id ? igPostUrl(id) : null),
-          author: str(r.author) || handle,
+          author: (isRecord(r.author) ? str(r.author.handle) : str(r.author)) || handle,
           text: str(r.text),
           postedAt: toIso(r.postedAt),
           kind: igKind(r.mediaType, r.productType),
@@ -319,7 +322,7 @@ function fromEveryinfraIg(r: unknown, fallbackAuthor: string): Post | null {
     kind: igKind(r.media_type, r.product_type),
     likes: r.like_count,
     comments: r.comment_count,
-    shares: r.share_count,
+    shares: r.share_count ?? r.repost_count,
     views: r.view_count ?? r.play_count,
   });
 }
@@ -350,9 +353,9 @@ export const everyinfraUserPosts: EndpointSpec<UserArgs> = {
 // ---------- Instagram: hashtags ----------
 
 /**
- * everyinfra /instagram/hashtag — $0.000556/result, capped at 8 reels per hashtag.
- * Input `{ hashtag, results_type: "reels", limit }`: everyinfra.com/en/instagram-api/hashtag
- * (hashtag without '#', results_type reel|reels) + Monid card ("Supports results_type, limit").
+ * everyinfra /instagram/hashtag — $0.000556 per block of 30 requested rows, 8 reels per hashtag.
+ * Input `{ hashtag, results_type: "reels", limit }` (inspect). Output `output.results[]`. It is the
+ * fallback because a real run took ~45 s against ~5 s for anyapi.
  */
 export const everyinfraHashtag: EndpointSpec<TopicArgs> = {
   provider: "everyinfra",
@@ -368,17 +371,18 @@ export const everyinfraHashtag: EndpointSpec<TopicArgs> = {
 };
 
 /**
- * anyapi /instagram.hashtag_top_posts — $0.00188/call (default route).
- * Input `{ hashtag }`: AnyAPI schema (instagram/hashtag-top-posts.md, hashtag without '#').
+ * anyapi /instagram.hashtag_top_posts — $0.00188/call (kiwi or lynx route).
+ * Input `{ hashtag, max_cost_usd }` (inspect). Without `max_cost_usd` the hold is the 100%-uptime
+ * route's $0.016 and Monid refuses the run against `maxCost` (seen 2026-12-21).
  * Output `output.data.posts[]` with shortcode, url, caption, likes, comments, reshares, views,
- * createdUtc (epoch s), productType, username: Monid card summary + AnyAPI schema.
+ * createdUtc (epoch s), productType, username (real run: 10 posts, $0.00187, ~5 s).
  */
 export const anyapiHashtagTop: EndpointSpec<TopicArgs> = {
   provider: "anyapi",
   endpoint: "/instagram.hashtag_top_posts",
   maxCost: 0.002,
   price: "$0.00188 per call",
-  body: ({ topic }) => ({ hashtag: topic }),
+  body: ({ topic }) => ({ hashtag: topic, max_cost_usd: 0.002 }),
   normalize(output) {
     const rows = anyapiRows(output, "posts");
     if (rows === "not_found") return { status: "ok", posts: [] };
@@ -408,7 +412,7 @@ export const anyapiHashtagTop: EndpointSpec<TopicArgs> = {
 export const X_USER_POSTS = [anyapiUserPosts, crawl4aiUserTweets];
 export const X_SEARCH = [anyapiSearch, everyinfraSearch];
 export const IG_USER_POSTS = [sftPosts, everyinfraUserPosts];
-export const IG_HASHTAG = [everyinfraHashtag, anyapiHashtagTop];
+export const IG_HASHTAG = [anyapiHashtagTop, everyinfraHashtag];
 
 /**
  * X search query for a niche keyword: popular, original posts from the last 7 days.

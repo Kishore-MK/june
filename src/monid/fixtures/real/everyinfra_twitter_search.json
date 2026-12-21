@@ -1,0 +1,68 @@
+{
+  "_source": "Real Monid run of everyinfra /twitter/search on 2026-12-21 (status COMPLETED, cost $0.000792). Trimmed to 3 rows; names, text, ids and media URLs replaced with synthetic values; field names, types and numbers kept.",
+  "results": [
+    {
+      "id": "5133446063407231373",
+      "url": "https://x.com/creator_1/status/5133446063407231373",
+      "text": "Sample post text (0851) #sample",
+      "like_count": 98,
+      "retweet_count": 45,
+      "reply_count": 140,
+      "posted_at": "2026-12-16T14:00:04+00:00",
+      "author_username": "creator_1",
+      "author_follower_count": 38574,
+      "quote_count": 0,
+      "bookmark_count": 0,
+      "language": "en",
+      "is_reply": false,
+      "is_quote": false,
+      "is_repost": false,
+      "author_created_at": "2010-09-04T21:47:13+00:00",
+      "platform": "twitter"
+    },
+    {
+      "id": "9597146650524921244",
+      "url": "https://x.com/creator_2/status/9597146650524921244",
+      "text": "Sample post text (1342) #sample",
+      "like_count": 67,
+      "retweet_count": 5,
+      "reply_count": 23,
+      "posted_at": "2026-12-20T13:00:04+00:00",
+      "author_username": "creator_2",
+      "author_follower_count": 76278,
+      "quote_count": 1,
+      "bookmark_count": 8,
+      "language": "en",
+      "is_reply": false,
+      "is_quote": false,
+      "is_repost": false,
+      "author_created_at": "2021-07-07T15:56:11+00:00",
+      "platform": "twitter"
+    },
+    {
+      "id": "4925303211563233560",
+      "url": "https://x.com/creator_3/status/4925303211563233560",
+      "text": "Sample post text (0048) #sample",
+      "like_count": 95,
+      "retweet_count": 24,
+      "reply_count": 3,
+      "posted_at": "2026-12-16T02:07:35+00:00",
+      "author_username": "creator_3",
+      "author_follower_count": 470009,
+      "quote_count": 0,
+      "bookmark_count": 41,
+      "language": "en",
+      "is_reply": false,
+      "is_quote": false,
+      "is_repost": false,
+      "author_created_at": "2022-10-11T08:46:24+00:00",
+      "platform": "twitter"
+    }
+  ],
+  "count": 20,
+  "pagination": {
+    "page": 1,
+    "has_more": true,
+    "stop_reason": null
+  }
+}

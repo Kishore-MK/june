@@ -1,0 +1,45 @@
+{
+  "_source": "Real Monid run of sft /free/instagram/posts on 2026-12-21 (status COMPLETED, cost $0). Trimmed to 3 rows; names, text, ids and media URLs replaced with synthetic values; field names, types and numbers kept.",
+  "handle": "creator_1",
+  "posts": [
+    {
+      "id": "Sx053503997",
+      "url": "https://www.instagram.com/p/Sx053503997/",
+      "author": {
+        "handle": "creator_1"
+      },
+      "text": "Sample post text (2331) #sample",
+      "mediaType": "carousel",
+      "likes": 107838,
+      "comments": 1893,
+      "views": null,
+      "postedAt": "2026-12-16T23:24:34.000Z"
+    },
+    {
+      "id": "Sx282364223",
+      "url": "https://www.instagram.com/p/Sx282364223/",
+      "author": {
+        "handle": "creator_1"
+      },
+      "text": "Sample post text (2302) #sample",
+      "mediaType": "carousel",
+      "likes": 371907,
+      "comments": 6372,
+      "views": null,
+      "postedAt": "2026-12-14T02:42:26.000Z"
+    },
+    {
+      "id": "Sx400004283",
+      "url": "https://www.instagram.com/reel/Sx400004283/",
+      "author": {
+        "handle": "creator_1"
+      },
+      "text": "Sample post text (2100) #sample",
+      "mediaType": "video",
+      "likes": 145433,
+      "comments": 1532,
+      "views": 2316365,
+      "postedAt": "2026-12-09T19:42:51.000Z"
+    }
+  ]
+}
