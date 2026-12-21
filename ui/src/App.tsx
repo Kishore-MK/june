@@ -64,6 +64,7 @@ export function JuneCard({ app, store, onAction }: JuneCardProps) {
     () => ({
       ideaNumber: (id) => resolveDraft(meta, id)?.number ?? null,
       idea: (id) => ideas[resolveDraft(meta, id)?.draft?.id ?? id] ?? {},
+      draft: (id) => resolveDraft(meta, id)?.draft ?? null,
       rule: (key) => rules[key] ?? "idle",
       preview: phase === "preview",
       creator: meta?.creator ?? NO_CREATOR,

@@ -3,7 +3,7 @@
  * preview from the tool input. Pure functions, unit-tested in Node.
  */
 import { draftsToOpenUI } from "@/card/openui-lang";
-import { CardMeta, type Draft } from "@/core/contracts";
+import { CardMeta, type Draft, ReelPlan } from "@/core/contracts";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -91,6 +91,7 @@ export function previewOpenUI(args: Record<string, unknown> | undefined): string
       trend: asString(d.trend) || "…",
       why: asString(d.why),
       score: typeof d.score === "number" ? d.score : 0,
+      reel: ReelPlan.safeParse(d.reel).data,
     }))
     .filter((d) => d.xText || d.igCaption);
   if (!drafts.length) return null;

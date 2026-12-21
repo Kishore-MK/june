@@ -4,9 +4,10 @@
  * server uses, so the harness renders exactly what Claude would get.
  */
 import { draftsToOpenUI } from "@/card/openui-lang";
-import type { CardMeta, DraftInput, ShowInput } from "@/core/contracts";
+import type { CardMeta, DraftInput, ReelPlan, ShowInput } from "@/core/contracts";
 
-export type Scenario = "rule" | "norule" | "long" | "loading" | "waiting" | "error";
+export type Scenario =
+  "rule" | "norule" | "long" | "loading" | "waiting" | "error" | "reel" | "reeldone";
 
 const creator = { x: "mayabrews", instagram: "maya.brews" };
 
@@ -40,6 +41,51 @@ const drafts: DraftInput[] = [
   },
 ];
 
+/** A Reel plan with A-roll, Film/AI B-roll, audio and a reference (june_research). */
+export const reelPlan: ReelPlan = {
+  hook: "41 failed pours. Then this happened.",
+  aroll: [
+    { line: "I failed this pour 41 times.", seconds: 3 },
+    { line: "The fix wasn't height. It was speed.", seconds: 4 },
+    { line: "Pour slower and wiggle from the wrist.", seconds: 4 },
+  ],
+  broll: [
+    {
+      shot: "My blob attempts, quick cuts",
+      seconds: 3,
+      source: "film",
+      onScreenText: "Attempt #1-41",
+    },
+    {
+      shot: "Milk folding into espresso, slow motion",
+      seconds: 5,
+      source: "ai",
+      prompt:
+        "Macro slow motion of steamed milk folding into dark espresso in a white ceramic cup, soft morning window light, shallow depth of field, vertical 9:16",
+      onScreenText: "Slower, not higher",
+    },
+    {
+      shot: "A clean rosetta forming",
+      seconds: 4,
+      source: "ai",
+      prompt:
+        "Top-down shot of a rosetta latte art pattern forming on crema, steady camera, warm tones, vertical 9:16",
+    },
+  ],
+  caption:
+    "Attempt #42.\n\nWhat changed:\n1. Slower pour, not higher\n2. Milk at 60°C, never hotter\n3. Wiggle from the wrist\n\nSave this for your next morning cup and tell me your attempt count.\n\n#homecafe #latteart #coffeetime #morningritual",
+  audio: "Soft lo-fi beat, trending on home cafe Reels",
+  references: [
+    {
+      title: "Latte art in 30 days (2.1M views)",
+      url: "https://www.instagram.com/reel/C0ffee",
+      why: "Same fail-then-win arc",
+    },
+  ],
+};
+
+export const REEL_VIDEO_URL = "https://cdn.higgsfield.ai/harness/rosetta.mp4";
+
 const longDrafts: DraftInput[] = [
   {
     xText:
@@ -63,8 +109,11 @@ const ids = [
   "c0ffee00-1234-4abc-9def-0123456789ab",
 ];
 
+const reelDrafts: DraftInput[] = drafts.map((d, i) => (i === 0 ? { ...d, reel: reelPlan } : d));
+
 export function showInput(scenario: Scenario): ShowInput {
-  const list = scenario === "long" ? longDrafts : drafts;
+  const reel = scenario === "reel" || scenario === "reeldone";
+  const list = scenario === "long" ? longDrafts : reel ? reelDrafts : drafts;
   return {
     drafts: list,
     ...(scenario === "norule" ? {} : { ruleProposal }),
@@ -77,6 +126,7 @@ export function cardMeta(scenario: Scenario): CardMeta {
     ...d,
     id: ids[i] ?? crypto.randomUUID(),
     status: "shown" as const,
+    ...(scenario === "reeldone" && i === 0 ? { videoUrl: REEL_VIDEO_URL } : {}),
   }));
   const meta = { drafts: withIds, ruleProposal: input.ruleProposal, creator };
   return { ...meta, openui: draftsToOpenUI(meta) };

@@ -209,22 +209,22 @@ async function interactions(theme, w) {
     igLinks.map((e) => e.detail?.url),
   );
 
-  // Open in X: open-link with the X text prefilled.
+  // Post on X: open-link with the X text prefilled.
   await idea(inner, 0).getByRole("tab", { name: "X" }).click();
   await idea(inner, 0)
-    .getByRole("button", { name: /^Open in/ })
+    .getByRole("button", { name: /^Post on/ })
     .click();
   await settle(page, 500);
   await shot(card, "04-posted");
   const links = await entries(page, "ui/open-link");
-  const xText = await idea(inner, 0).locator(".jn-idea__text").first().textContent();
+  const xText = await idea(inner, 0).locator(".jn-post__text").first().textContent();
   const url = links[1]?.detail?.url ?? "";
   let prefilled = "";
   try {
     prefilled = new URL(url).searchParams.get("text") ?? "";
   } catch {}
   check(
-    `${card.tag}: Open in X sends ui/open-link to the x.com intent`,
+    `${card.tag}: Post on X sends ui/open-link to the x.com intent`,
     url.startsWith("https://x.com/intent/tweet?text="),
     url.slice(0, 80),
   );
@@ -318,6 +318,108 @@ async function interactions(theme, w) {
   await card.context.close();
 }
 
+/**
+ * The X preview and the Reel flow: the post shown in full with N/280, the Reel plan on the
+ * Instagram tab, Make this Reel → cost → Make it → making, and Watch Reel once a video is saved.
+ */
+async function reelFlow(theme, w) {
+  const card = await openCard({ theme, w, scenario: "reel" });
+  const { page, inner } = card;
+  const first = idea(inner, 0);
+  const preview = await first.locator(".jn-post__text").textContent();
+  const count = await first.locator(".jn-post__foot .jn-count").textContent();
+  check(
+    `${card.tag}: X preview shows the whole post`,
+    (preview ?? "").length > 150,
+    preview?.length,
+  );
+  check(`${card.tag}: X preview shows N/280`, /^\d+\/280$/.test(count ?? ""), count);
+  check(
+    `${card.tag}: X preview says it is exactly what will be posted`,
+    (await first.getByText("This is exactly what will be posted").count()) === 1,
+  );
+  // One idea at a time: the second slide is fully outside the card.
+  const peek = await page.evaluate(() => {
+    const f = [...document.querySelectorAll("iframe")][0];
+    return f ? f.getBoundingClientRect().width : 0;
+  });
+  const second = await inner.locator(".jn-deck__slide").nth(1).boundingBox();
+  const root = await inner.locator(".jn-root").boundingBox();
+  check(
+    `${card.tag}: the next idea doesn't peek in`,
+    !second || !root || second.x >= root.x + root.width - 1,
+    { second: second?.x, edge: root ? root.x + root.width : null, peek },
+  );
+  await shot(card, "reel-01-x-preview");
+  await inspect(card, `${card.tag} X preview`);
+
+  await first.getByRole("tab", { name: /Instagram/ }).click();
+  await settle(page, 300);
+  check(
+    `${card.tag}: Reel plan shows the hook`,
+    (await first.locator(".jn-reel__hook").count()) === 1,
+  );
+  check(
+    `${card.tag}: Reel plan shows A-roll and Film/AI B-roll`,
+    (await first.getByText("A-roll · say this").count()) === 1 &&
+      (await first.locator(".jn-tag", { hasText: "AI" }).count()) === 2 &&
+      (await first.locator(".jn-tag", { hasText: "Film" }).count()) === 1,
+  );
+  await shot(card, "reel-02-plan");
+  await inspect(card, `${card.tag} Reel plan`);
+
+  await first.getByRole("button", { name: /^Make this Reel/ }).click();
+  await first.getByRole("button", { name: /^Make it/ }).waitFor({ timeout: 3000 });
+  await settle(page, 300);
+  check(
+    `${card.tag}: cost step says the credits`,
+    (await first.getByText(/Uses about 12 Higgsfield credits/).count()) === 1,
+  );
+  await shot(card, "reel-03-cost");
+  await inspect(card, `${card.tag} Reel cost`);
+
+  await first.getByRole("button", { name: /^Make it/ }).click();
+  await first.getByText(/Making your Reel/).waitFor({ timeout: 3000 });
+  await settle(page, 300);
+  await shot(card, "reel-04-making");
+  const calls = (await entries(page, "tools/call")).map((e) => [e.detail.name, e.detail.arguments]);
+  check(
+    `${card.tag}: Make this Reel asks for the cost, then starts the job`,
+    calls[0]?.[0] === "june_make_reel" &&
+      calls[0]?.[1]?.confirm === false &&
+      calls[1]?.[0] === "june_make_reel" &&
+      calls[1]?.[1]?.confirm === true,
+    calls,
+  );
+  const messages = await entries(page, "ui/message");
+  check(`${card.tag}: Make this Reel sends no chat message`, messages.length === 0, messages);
+  check(
+    `${card.tag} reel: no console errors or CSP violations`,
+    card.consoleErrors.length === 0,
+    card.consoleErrors,
+  );
+  await card.context.close();
+
+  const done = await openCard({ theme, w, scenario: "reeldone" });
+  await idea(done.inner, 0)
+    .getByRole("tab", { name: /Instagram/ })
+    .click();
+  await settle(done.page, 300);
+  await idea(done.inner, 0)
+    .getByRole("button", { name: /^Watch Reel/ })
+    .click();
+  await settle(done.page, 400);
+  const opened = await entries(done.page, "ui/open-link");
+  check(
+    `${done.tag}: Watch Reel opens the saved video`,
+    opened[0]?.detail?.url === "https://cdn.higgsfield.ai/harness/rosetta.mp4",
+    opened.map((e) => e.detail?.url),
+  );
+  await shot(done, "reel-05-watch");
+  await inspect(done, `${done.tag} Watch Reel`);
+  await done.context.close();
+}
+
 async function still(opts, name) {
   const card = await openCard(opts);
   await shot(card, name);
@@ -360,6 +462,9 @@ try {
     for (const w of [390, 720]) await interactions(theme, w);
   }
   await copyFallback("light", 390);
+  await reelFlow("light", 390);
+  await reelFlow("dark", 390);
+  await reelFlow("light", 720);
   await still({ theme: "light", w: 390, scenario: "norule" }, "norule");
   await still({ theme: "dark", w: 390, scenario: "long" }, "long");
   await still({ theme: "light", w: 720, scenario: "long" }, "long");

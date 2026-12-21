@@ -3,13 +3,15 @@
  * structuredContent stays tiny; everything the card needs goes in `_meta` (CardMeta).
  */
 import { createHash } from "node:crypto";
-import { and, eq, inArray, ne } from "drizzle-orm";
+import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import {
   CardMeta,
   type Draft,
   type DraftInput,
+  ReelPlan,
   ShowInput,
   type ShowOutput,
+  VideoUrl,
 } from "@/core/contracts";
 import { drafts, rules } from "@/db/schema";
 import { trimText } from "@/learn";
@@ -29,7 +31,7 @@ export async function juneShow(ctx: ToolCtx, input: unknown): Promise<ToolResult
       describeIssues(
         parsed.error,
         "june_show",
-        "Send 1–3 drafts, each with xText (≤ 280 chars), igCaption (≤ 2200), trend, why (≤ 160) and an integer score 1–10, then call june_show again.",
+        "Send 1–3 drafts, each with xText (≤ 280 chars), igCaption (≤ 2200), trend, why (≤ 160) and an integer score 1–10, plus an optional reel { hook ≤ 120, shots: 1–6 × { prompt ≤ 400, seconds 2–15, onScreenText? ≤ 80 }, caption ≤ 2200, audio? ≤ 120 }, then call june_show again.",
       ),
     );
   }
@@ -39,7 +41,8 @@ export async function juneShow(ctx: ToolCtx, input: unknown): Promise<ToolResult
   const creator = await creatorHandles(db, creatorId);
   if (!creator) return fail(RECONNECT);
 
-  // Store idempotently: insert what is new, then read back every row for these drafts.
+  // Store idempotently: insert what is new, then read back every row for these drafts. A draft
+  // shown again with a Reel plan gains it; one shown again without keeps the plan it has.
   const keyed = parsed.data.drafts.map((d) => ({ d, key: idemKey(creatorId, d) }));
   const unique = [...new Map(keyed.map((k) => [k.key, k])).values()];
   await db
@@ -47,7 +50,10 @@ export async function juneShow(ctx: ToolCtx, input: unknown): Promise<ToolResult
     .values(
       unique.map(({ d, key }) => ({ ...d, creatorId, status: "shown" as const, idemKey: key })),
     )
-    .onConflictDoNothing({ target: drafts.idemKey });
+    .onConflictDoUpdate({
+      target: drafts.idemKey,
+      set: { reel: sql`coalesce(excluded.reel, ${drafts.reel})` },
+    });
   const rows = await db
     .select()
     .from(drafts)
@@ -65,6 +71,9 @@ export async function juneShow(ctx: ToolCtx, input: unknown): Promise<ToolResult
   for (const { key } of unique) {
     const r = byKey.get(key);
     if (!r) throw new Error("draft row missing after insert");
+    // jsonb and text come back untyped: a plan or link that no longer validates is left out.
+    const reel = ReelPlan.safeParse(r.reel).data;
+    const videoUrl = VideoUrl.safeParse(r.videoUrl).data;
     cardDrafts.push({
       id: r.id,
       xText: r.xText,
@@ -73,6 +82,8 @@ export async function juneShow(ctx: ToolCtx, input: unknown): Promise<ToolResult
       why: r.why,
       score: r.score,
       status: r.status,
+      ...(reel ? { reel } : {}),
+      ...(videoUrl ? { videoUrl } : {}),
     });
   }
 

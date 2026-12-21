@@ -106,6 +106,84 @@ export type Observation = z.infer<typeof Observation>;
 
 export const DraftStatus = z.enum(["shown", "opened_x", "copied_ig", "killed", "posted"]);
 
+/** One shot of a Reel: a prompt for an AI video model (vertical 9:16) and how long it runs. */
+export const ReelShot = z.object({
+  prompt: z
+    .string()
+    .min(1)
+    .max(400)
+    .describe("What the AI video model should film, vertical 9:16: subject, action, camera, light"),
+  seconds: z.number().int().min(2).max(15).describe("Length of this shot in seconds (2-15)"),
+  onScreenText: z.string().max(80).optional().describe("Short text shown over this shot"),
+});
+export type ReelShot = z.infer<typeof ReelShot>;
+
+/** A line the creator says to camera (A-roll). */
+export const ReelARoll = z.object({
+  line: z.string().min(1).max(200).describe("What the creator says to camera"),
+  seconds: z.number().int().min(1).max(20),
+});
+
+/** A cutaway (B-roll): filmed by the creator, or made with AI (then `prompt` is required). */
+export const ReelBRoll = z
+  .object({
+    shot: z.string().min(1).max(300).describe("What the viewer sees"),
+    seconds: z.number().int().min(1).max(15),
+    source: z.enum(["film", "ai"]).describe("film: the creator shoots it · ai: June makes it"),
+    prompt: z
+      .string()
+      .min(1)
+      .max(400)
+      .optional()
+      .describe("Required when source is ai: a vertical 9:16 prompt for the AI video model"),
+    onScreenText: z.string().max(80).optional(),
+  })
+  .refine((b) => b.source !== "ai" || Boolean(b.prompt), {
+    message: 'add a prompt to every B-roll shot with source "ai"',
+    path: ["prompt"],
+  });
+export type ReelBRoll = z.infer<typeof ReelBRoll>;
+
+/** A video the plan is modelled on (from research). http(s) only. */
+export const ReelReference = z.object({
+  title: z.string().min(1).max(120),
+  url: z.url({ protocol: /^https?$/ }),
+  why: z.string().max(140),
+});
+
+/**
+ * The Instagram side of an idea as a Reel. June makes the AI parts (the `shots`, or the B-roll
+ * marked "ai") on the creator's own Higgsfield account, connected in the June dashboard.
+ * Older plans have only `shots`; newer ones add A-roll, B-roll and references.
+ */
+export const ReelPlan = z
+  .object({
+    hook: z.string().min(1).max(120).describe("The first line the viewer sees or hears"),
+    shots: z
+      .array(ReelShot)
+      .min(1)
+      .max(6)
+      .optional()
+      .describe("AI video shots for one vertical clip (older plans; use broll for new ones)"),
+    caption: z.string().min(1).max(2200).describe("The Instagram caption posted with the Reel"),
+    audio: z.string().max(120).optional().describe("Sound or music idea, e.g. a trending audio"),
+    aroll: z.array(ReelARoll).min(1).max(8).optional(),
+    broll: z.array(ReelBRoll).min(1).max(8).optional(),
+    references: z.array(ReelReference).max(4).optional(),
+  })
+  .refine((r) => Boolean(r.shots?.length || r.broll?.length || r.aroll?.length), {
+    message: "a Reel plan needs shots, broll or aroll",
+    path: ["shots"],
+  });
+export type ReelPlan = z.infer<typeof ReelPlan>;
+
+/** A link to a finished video: http(s) only, at most 2,048 characters. */
+export const VideoUrl = z
+  .string()
+  .trim()
+  .max(2048)
+  .pipe(z.url({ protocol: /^https?$/ }));
+
 /** One ready-to-post idea, written by the host model. */
 export const DraftInput = z.object({
   xText: z.string().min(1).max(280),
@@ -115,12 +193,18 @@ export const DraftInput = z.object({
   /** One line on why this should work for this creator. */
   why: z.string().min(1).max(160),
   score: z.number().int().min(1).max(10),
+  /** Instagram as a Reel. Optional: older drafts and caption-only ideas use igCaption alone. */
+  reel: ReelPlan.optional().describe(
+    "Plan the Instagram post as a Reel (hook, 1-6 shots, caption, audio). Claude makes the video later with Higgsfield.",
+  ),
 });
 export type DraftInput = z.infer<typeof DraftInput>;
 
 export const Draft = DraftInput.extend({
   id: z.string().uuid(),
   status: DraftStatus,
+  /** The finished Reel, saved with june_remember kind "reel_video". */
+  videoUrl: VideoUrl.optional(),
 });
 export type Draft = z.infer<typeof Draft>;
 
@@ -300,6 +384,11 @@ export const RememberInput = z.discriminatedUnion("kind", [
     kind: z.literal("handles"),
     x: Handle.optional(),
     instagram: Handle.optional(),
+  }),
+  z.object({
+    kind: z.literal("reel_video"),
+    draftId: z.string().uuid(),
+    videoUrl: VideoUrl,
   }),
 ]);
 export type RememberInput = z.infer<typeof RememberInput>;
