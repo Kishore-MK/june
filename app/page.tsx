@@ -58,6 +58,9 @@ export default async function Home() {
           <SunMark size={32} />
           June
         </Link>
+        <Link href="/dashboard" className={s.navLink}>
+          Your dashboard
+        </Link>
       </header>
 
       <main>
@@ -134,6 +137,7 @@ export default async function Home() {
           <SunMark size={20} />
           June
         </span>
+        <Link href="/dashboard">Dashboard</Link>
         <Link href="/privacy">Privacy</Link>
         <span className={s.footerNote}>Built for Burn The Chat with OpenUI and Monid</span>
       </footer>
