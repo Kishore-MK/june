@@ -1132,10 +1132,6 @@
   background: var(--surface);
 }
 
-.signSun {
-  display: none;
-}
-
 .signTitle,
 .panelTitle {
   font-size: 28px;

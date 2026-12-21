@@ -8,7 +8,6 @@ import { claudeChatLink, FIRST_PROMPT, TODAY_PROMPT } from "@/site/dashboard/pro
 import { readSession, SESSION_COOKIE } from "@/site/dashboard/session";
 import s from "@/site/dashboard.module.css";
 import { siteLinks } from "@/site/install";
-import { SunMark } from "@/site/SunMark";
 
 export const metadata: Metadata = {
   title: "Your dashboard",
@@ -56,9 +55,6 @@ function SignIn({ error }: { error?: string }) {
       <TopBar />
       <main className={s.signIn}>
         <div className={s.signCard}>
-          <span className={s.signSun} aria-hidden="true">
-            <SunMark size={44} />
-          </span>
           <h1 className={s.signTitle}>Your June dashboard</h1>
           <p className={s.signSub}>
             Paste the Monid key you connected June with. That’s how June knows it’s you.
@@ -108,7 +104,6 @@ function TopBar({ signedIn = false }: { signedIn?: boolean }) {
   return (
     <header className={s.top}>
       <Link href="/" className={s.brand}>
-        <SunMark size={30} />
         June
       </Link>
       {signedIn ? (
