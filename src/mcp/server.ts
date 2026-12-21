@@ -53,13 +53,13 @@ export const SERVER_INSTRUCTIONS = [
     "Keep X drafts within 280 characters and Instagram captions to 5 hashtags or fewer.",
     "For a different view (a week plan, a comparison), call june_ui_guide once, then pass `layout` to june_show.",
     "When a tool returns an error, its message says how to fix the call.",
-    "Never ask the creator for passwords or for their Monid key.",
+    "Never ask the creator for any password (June, X or Instagram) or for their Monid key in chat.",
   ].join(" "),
 ].join("\n\n");
 
 /** SERVER_INSTRUCTIONS plus where this deployment's dashboard lives, for "where's my history?". */
 export function serverInstructions(dashboardUrl: string): string {
-  return `${SERVER_INSTRUCTIONS}\n\nThe creator's June dashboard (${dashboardUrl}) shows every idea June gave them, what they posted and how it did, what June learned and their Monid spend. They sign in there with the Monid key they connected June with. Share the link when they ask for their history, past ideas, stats or a dashboard.`;
+  return `${SERVER_INSTRUCTIONS}\n\nThe creator's June dashboard (${dashboardUrl}) shows every idea June gave them, what they posted and how it did, what June learned and their Monid spend. They sign in there with their June username and password (not the Monid key); new creators can create an account on that page. Share the link when they ask for their history, past ideas, stats or a dashboard.`;
 }
 
 const NOT_SIGNED_IN =

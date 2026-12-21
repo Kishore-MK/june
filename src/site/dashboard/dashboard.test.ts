@@ -6,48 +6,12 @@ import { upsertCreator } from "@/auth/creators";
 import { sha256Hex } from "@/auth/crypto";
 import { db, schema } from "@/db/client";
 import { POST as disconnectPOST } from "../../../app/dashboard/disconnect/route";
-import { POST as signOutPOST } from "../../../app/dashboard/sign-out/route";
 import { loadDashboard } from "./data";
-import {
-  createSession,
-  isSameOrigin,
-  readSession,
-  SESSION_COOKIE,
-  SESSION_TTL_S,
-  sessionFromRequest,
-} from "./session";
-import { createSignInHandler } from "./sign-in";
+import { createSession, isSameOrigin, SESSION_COOKIE } from "./session";
 
 const hasDb = Boolean(process.env.DATABASE_URL);
-const ID = "3f2b8c1e-4d5a-4b6c-8d7e-9f0a1b2c3d4e";
 
-describe("dashboard session", () => {
-  it("round-trips a creator id until it expires", () => {
-    const now = Date.UTC(2026, 11, 21);
-    const value = createSession(ID, now);
-    expect(readSession(value, now)).toBe(ID);
-    expect(readSession(value, now + (SESSION_TTL_S - 5) * 1000)).toBe(ID);
-    expect(readSession(value, now + SESSION_TTL_S * 1000)).toBeNull();
-  });
-
-  it("rejects forged, edited and malformed values", () => {
-    const value = createSession(ID);
-    const [v, id, exp, sig] = value.split(".") as [string, string, string, string];
-    expect(readSession(`${v}.${id}.${Number(exp) + 999}.${sig}`)).toBeNull();
-    expect(readSession(`${v}.${randomUUID()}.${exp}.${sig}`)).toBeNull();
-    expect(readSession(`${v}.${id}.${exp}.${sig.slice(0, -2)}AA`)).toBeNull();
-    expect(readSession(`v2.${id}.${exp}.${sig}`)).toBeNull();
-    expect(readSession("not-a-session")).toBeNull();
-    expect(readSession(undefined)).toBeNull();
-  });
-
-  it("reads the cookie from a request", () => {
-    const req = new Request(`${baseUrl()}/dashboard`, {
-      headers: { cookie: `other=1; ${SESSION_COOKIE}=${createSession(ID)}` },
-    });
-    expect(sessionFromRequest(req)).toBe(ID);
-  });
-
+describe("dashboard forms", () => {
   it("accepts only same-origin form posts", () => {
     const post = (headers: Record<string, string>) =>
       new Request(`${baseUrl()}/dashboard/sign-in`, { method: "POST", headers });
@@ -72,81 +36,10 @@ describe.skipIf(!hasDb)("dashboard routes and data", () => {
     await db().$client.end({ timeout: 5 });
   });
 
-  // Monid's whoami is faked: keys containing "revoked" are refused, "slow" never answers.
-  const signInPOST = createSignInHandler({
-    timeoutMs: 50,
-    validateKey: async (k) =>
-      k.includes("slow")
-        ? new Promise(() => {})
-        : k.includes("revoked")
-          ? { ok: false, reason: "revoked" }
-          : { ok: true },
-  });
-
-  function signIn(monidKey: string, origin = new URL(baseUrl()).origin) {
-    return signInPOST(
-      new Request(`${baseUrl()}/dashboard/sign-in`, {
-        method: "POST",
-        headers: {
-          origin,
-          "content-type": "application/x-www-form-urlencoded",
-          "x-forwarded-for": `10.0.0.${Math.floor(Math.random() * 200)}`,
-        },
-        body: new URLSearchParams({ monid_key: monidKey }).toString(),
-      }),
-    );
-  }
-
-  it("signs in with the Monid key June was connected with", async () => {
+  it("loads a creator made the old way (key only)", async () => {
     const { id } = await upsertCreator({ monidApiKey: key, xHandle: "dash_demo" });
     created.push(id);
-
-    const res = await signIn(key);
-    expect(res.status).toBe(303);
-    expect(res.headers.get("location")).toBe(`${baseUrl()}/dashboard`);
-    const cookie = res.headers.get("set-cookie") ?? "";
-    expect(cookie).toContain(`${SESSION_COOKIE}=`);
-    expect(cookie).toContain("HttpOnly");
-    expect(cookie).toContain("SameSite=Lax");
-    expect(cookie).not.toContain(key);
-    const value = cookie.split(";")[0]?.split("=")[1];
-    expect(readSession(value)).toBe(id);
-  });
-
-  it("refuses unknown keys, bad input and other sites without setting a cookie", async () => {
-    for (const [res, error] of [
-      [await signIn(`fake_dash_${randomUUID()}`), "unknown"],
-      [await signIn("short"), "key"],
-      [await signIn(key, "https://evil.example"), "expired"],
-    ] as const) {
-      expect(res.status).toBe(303);
-      expect(res.headers.get("location")).toBe(`${baseUrl()}/dashboard?error=${error}`);
-      expect(res.headers.get("set-cookie")).toBeNull();
-    }
-  });
-
-  it("refuses a key Monid no longer accepts, and says when Monid is unreachable", async () => {
-    for (const [name, error] of [
-      ["revoked", "revoked"],
-      ["slow", "monid"],
-    ] as const) {
-      const k = `fake_dash_${name}_${randomUUID()}`;
-      const { id } = await upsertCreator({ monidApiKey: k });
-      created.push(id);
-      const res = await signIn(k);
-      expect(res.headers.get("location")).toBe(`${baseUrl()}/dashboard?error=${error}`);
-      expect(res.headers.get("set-cookie")).toBeNull();
-    }
-  });
-
-  it("signs out by clearing the cookie", async () => {
-    const res = await signOutPOST(
-      new Request(`${baseUrl()}/dashboard/sign-out`, {
-        method: "POST",
-        headers: { origin: new URL(baseUrl()).origin },
-      }),
-    );
-    expect(res.headers.get("set-cookie")).toContain("Max-Age=0");
+    expect((await loadDashboard(id))?.creator.keyHint).toBe(key.slice(-4));
   });
 
   it("shows ideas, what was posted, how it did, and the Claude connection", async () => {
@@ -259,7 +152,7 @@ describe.skipIf(!hasDb)("dashboard routes and data", () => {
         method: "POST",
         headers: {
           origin: new URL(baseUrl()).origin,
-          cookie: `${SESSION_COOKIE}=${createSession(id)}`,
+          cookie: `${SESSION_COOKIE}=${await createSession(id)}`,
         },
       }),
     );
@@ -276,7 +169,7 @@ describe.skipIf(!hasDb)("dashboard routes and data", () => {
         headers: { origin: new URL(baseUrl()).origin },
       }),
     );
-    expect(res.headers.get("location")).toBe(`${baseUrl()}/dashboard`);
+    expect(res.headers.get("location")).toBe(`${baseUrl()}/signin`);
   });
 });
 
@@ -286,6 +179,7 @@ describe("server instructions", () => {
     const text = serverInstructions("https://june.example/dashboard");
     expect(text.startsWith(SERVER_INSTRUCTIONS)).toBe(true);
     expect(text).toContain("https://june.example/dashboard");
+    expect(text).toContain("June username and password");
   });
 });
 

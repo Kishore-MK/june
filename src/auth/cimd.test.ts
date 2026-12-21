@@ -86,7 +86,7 @@ describe("Client ID Metadata Documents", () => {
     );
     const page = await open(clientId, callback);
     expect(page.res.status).toBe(200);
-    expect(page.html).toContain("<strong>Claude</strong> wants to use June");
+    expect(page.html).toContain("<b>Claude</b> wants to use your June account");
     const [call] = fetchMock.mock.calls;
     expect(String(call?.[0])).toBe(clientId);
     expect(call?.[1]?.redirect).toBe("error");

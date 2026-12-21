@@ -22,17 +22,42 @@ const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull(
 
 export const creators = pgTable("creators", {
   id: uuid("id").primaryKey().defaultRandom(),
+  /** Display name the creator chose at sign-up (1–60 characters). Null only for legacy rows. */
+  name: text("name"),
+  /** Sign-in name, stored lowercase (3–24 of a-z 0-9 _ .). Null only for legacy rows. */
+  username: text("username").unique(),
+  /** scrypt hash string from src/auth/password.ts ("scrypt$ln=17,r=8,p=1$<salt>$<hash>"). */
+  passwordHash: text("password_hash"),
   xHandle: text("x_handle"),
   igHandle: text("ig_handle"),
-  /** AES-256-GCM ciphertext of the creator's Monid API key ("v1:<iv>:<tag>:<data>", base64 parts). */
-  monidKeyEnc: text("monid_key_enc").notNull(),
+  /**
+   * AES-256-GCM ciphertext of the creator's Monid API key ("v1:<iv>:<tag>:<data>", base64 parts).
+   * A data setting, not the login: null until the creator adds it in Finish setup.
+   */
+  monidKeyEnc: text("monid_key_enc"),
   /** Last 4 characters only, to show "key ending in …abcd". */
-  monidKeyHint: text("monid_key_hint").notNull(),
-  /** HMAC-SHA256(JUNE_ENC_KEY, key), hex. Finds a returning creator without decrypting every row. */
-  monidKeyLookup: text("monid_key_lookup").notNull().unique(),
+  monidKeyHint: text("monid_key_hint"),
+  /** HMAC-SHA256(JUNE_ENC_KEY, key), hex. One Monid key belongs to one June account. */
+  monidKeyLookup: text("monid_key_lookup").unique(),
   createdAt: createdAt(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** Signed-in browser sessions (dashboard and /authorize). Server-side, so sign-out really revokes. */
+export const sessions = pgTable(
+  "sessions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** sha256 (hex) of the random 32-byte cookie token; the token itself is never stored. */
+    tokenHash: text("token_hash").notNull().unique(),
+    creatorId: uuid("creator_id")
+      .notNull()
+      .references(() => creators.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [index("sessions_creator_idx").on(t.creatorId)],
+);
 
 // ---------- OAuth (we are the authorization server for Claude / ChatGPT) ----------
 

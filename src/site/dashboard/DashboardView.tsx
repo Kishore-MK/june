@@ -589,7 +589,7 @@ function SetupCard() {
           <span className={s.stepNum}>1</span>
           <div className={s.stepBody}>
             <p>
-              <strong>Add June to Claude.</strong> Paste your Monid key once.
+              <strong>Add June to Claude.</strong> Sign in with your June account.
             </p>
             <a className={s.secondaryBtn} href={installLink} target="_blank" rel="noopener">
               Add June <ArrowUpRight size={16} />
@@ -636,7 +636,7 @@ function Connections({ data, username }: { data: DashboardData; username: string
         <h2 id="conn-h" className={s.cardTitle}>
           Connections
         </h2>
-        <span className={s.cardMeta}>{username}</span>
+        <span className={s.cardMeta}>@{username}</span>
       </div>
       <ul className={s.rows}>
         <Row icon={<PlugIcon />} name="Claude">

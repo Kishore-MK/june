@@ -88,17 +88,6 @@ const STATUS: Record<string, IdeaStatus> = {
   killed: "skipped",
 };
 
-/** Finds the creator a Monid key belongs to, by its HMAC lookup value. */
-export async function creatorIdForKeyLookup(lookup: string): Promise<string | null> {
-  const t = schema.creators;
-  const [row] = await db()
-    .select({ id: t.id })
-    .from(t)
-    .where(eq(t.monidKeyLookup, lookup))
-    .limit(1);
-  return row?.id ?? null;
-}
-
 export async function loadDashboard(
   creatorId: string,
   now = new Date(),
@@ -250,7 +239,7 @@ export async function loadDashboard(
   const monid = monidRow[0];
 
   return {
-    creator,
+    creator: { ...creator, keyHint: creator.keyHint ?? "" },
     claude: {
       connected: Boolean(refresh),
       clientName: refresh?.clientName ?? lastAccess?.clientName ?? null,
