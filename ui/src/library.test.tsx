@@ -3,7 +3,15 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { draftsToOpenUI } from "@/card/openui-lang";
 import { type CardView, CardViewContext, idleCardView } from "./card-context";
-import { actionPlan, groupPostCards, isEvergreen, juneLibrary, scoreTone, vibe } from "./library";
+import {
+  actionPlan,
+  groupPostCards,
+  isEvergreen,
+  juneLibrary,
+  plain,
+  scoreTone,
+  vibe,
+} from "./library";
 
 const ID = "0b6f0d1e-3b8a-4c43-9d5e-6a1f7c2b9e01";
 const code = draftsToOpenUI({
@@ -53,18 +61,24 @@ describe("June component library", () => {
 
   it("renders the default card: greeting, rule, the idea as a post (escaped) and its actions", () => {
     const html = render({ ...idleCardView, creator: { x: "june", instagram: null } });
-    expect(html).toContain("Hey @june 👋");
-    expect(html).toContain('1 post <em class="jn-serif">ready</em> for today');
-    expect(html).toContain("💡 June noticed");
+    // Monochrome: the server's "Hey @june 👋" greeting shows without the emoji.
+    expect(html).toContain('<h2 class="jn-hello__title">Hey @june</h2>');
+    expect(html).toContain("1 post ready for today");
+    expect(html).toContain(">June noticed<");
     expect(html).toContain("End X posts with a question");
     expect(html).toContain("Hot take: &lt;b&gt;latte&lt;/b&gt; art is overrated");
     expect(html).toContain("@june");
     expect(html).toContain("· now");
-    expect(html).toContain("#homecafe");
-    expect(html).toContain("🔥 Hot pick");
+    expect(html).toMatch(/<dt>Trend<\/dt><dd[^>]*><span class="jn-facts__trend">#homecafe</);
+    expect(html).toMatch(/<dt>Why<\/dt><dd class="jn-why">Debates win</);
     expect(html).toContain('aria-label="Hot pick: score 8 out of 10"');
-    expect(html).toMatch(/Post on <svg/);
-    expect(html).toMatch(/🌶️ Spicier[\s\S]*✂️ Shorter[\s\S]*👋 Skip/);
+    expect(html).toContain('style="width:80%"');
+    expect(html).toMatch(/Open in <svg/);
+    expect(html).toMatch(/>Spicier<[\s\S]*>Shorter<[\s\S]*>Skip</);
+    // One black element per idea: the rule's answer is an outline pill, the idea's action is black.
+    expect(html).toMatch(/jn-btn--soft[^"]*"[^>]*>Keep it</);
+    expect(html).toMatch(/jn-btn--primary[^"]*"[^>]*>Open in/);
+    expect(html).not.toMatch(/\p{Extended_Pictographic}/u);
     expect(html).toMatch(/role="tab"[^>]*aria-label="X"/); // logo-only tab, named for screen readers
     expect(html).toMatch(/role="tab"[^>]*>.*Instagram<\/button>/);
     // The idea sits in a deck (one card: no dots or arrows).
@@ -89,15 +103,15 @@ describe("June component library", () => {
     expect(html.match(/aria-roledescription="slide"/g)).toHaveLength(3);
     expect(html).toContain("1 of 3");
     expect(html).toContain('aria-label="Next idea"');
-    expect(html).toMatch(/🌱<\/span><span class="jn-chip__label">Evergreen</);
-    expect(html).toContain("🌱 Worth a try");
-    expect(html).toContain("✨ Solid");
+    expect(html).toContain('<span class="jn-facts__trend">Evergreen</span>');
+    expect(html).toContain("Worth a try");
+    expect(html).toContain("Solid");
   });
 
   it("shimmers the idea being rewritten", () => {
     const html = render({ ...idleCardView, idea: () => ({ tweaked: "spicier" }) });
     expect(html).toContain("is-rewriting");
-    expect(html).toContain("Rewriting… 🌶️");
+    expect(html).toContain("Making it spicier…");
   });
 
   it("reflects what the creator did, from the view context", () => {
@@ -107,7 +121,7 @@ describe("June component library", () => {
       idea: () => ({ opened: true, killed: true }),
       rule: () => "accepted",
     });
-    expect(html).toContain("Opened in X");
+    expect(html).toMatch(/jn-btn--primary is-done"[^>]*>Opened in X</);
     expect(html).toContain("June will check how it did next time.");
     expect(html).toContain("is-gone");
     expect(html).toContain("June will remember that.");
@@ -116,17 +130,20 @@ describe("June component library", () => {
 
   it("disables actions in preview", () => {
     const html = render({ ...idleCardView, preview: true });
-    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Post on/);
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Open in/);
   });
 
   it("renders custom layouts with Text and Button", () => {
     const html = render(
       idleCardView,
-      'root = Stack([h, t, b])\nh = CardHeader("Your week")\nt = Text("Monday", "label")\nb = Button("Plan more", @ToAssistant("Plan more"))',
+      'root = Stack([h, t, b, s])\nh = CardHeader("Your week ✨")\nt = Text("Monday ☕️", "label")\nb = Button("Plan more 🚀", @ToAssistant("Plan more"))\ns = TrendChip("evergreen")',
     );
-    expect(html).toContain("Your week");
-    expect(html).toContain("jn-text--label");
-    expect(html).toContain("Plan more");
+    expect(html).toContain(">Your week</h2>");
+    expect(html).toContain('<p class="jn-text jn-text--label">Monday</p>');
+    expect(html).toContain(">Plan more</button>");
+    expect(html).toMatch(
+      /class="jn-trend"[^>]*><svg[\s\S]*?<span class="jn-trend__label">Evergreen</,
+    );
   });
 
   it("helpers", () => {
@@ -134,7 +151,10 @@ describe("June component library", () => {
       steps: [{ type: "custom_action", name: "KillIdea", params: { draftId: ID } }],
     });
     expect([scoreTone(9), scoreTone(6), scoreTone(2)]).toEqual(["hot", "warm", "cool"]);
-    expect([vibe(10), vibe(7), vibe(5)]).toEqual(["🔥 Hot pick", "✨ Solid", "🌱 Worth a try"]);
+    expect([vibe(10), vibe(7), vibe(5)]).toEqual(["Hot pick", "Solid", "Worth a try"]);
+    expect(plain("Hey @maya 👋")).toBe("Hey @maya");
+    expect(plain("👩‍💻 Dev ❤️ week")).toBe("Dev week");
+    expect(plain("#homecafe 3 posts")).toBe("#homecafe 3 posts");
     const card = (id: string) => ({
       type: "element",
       typeName: "PostCard",

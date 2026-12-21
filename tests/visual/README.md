@@ -42,8 +42,8 @@ The command exits non-zero when a check fails, and prints each failed check.
   no `unsafe-eval`.
 - `shoot.mjs`: the Playwright script. Every screenshot is cropped to the card iframe, so no
   harness chrome or log lines show. It takes these screenshots:
-  - 390 and 720 px, light and dark;
-  - the default card, then after the Instagram tab, Copy & open Instagram, Post on X, Keep it on
+  - 390 and 720 px, light and dark (plus 360 px stills, the width of Claude on a phone);
+  - the default card, then after the Instagram tab, Copy for Instagram, Open in X, Keep it on
     the rule (saving and kept), ArrowRight in the deck, Spicier (rewriting shimmer), Skip
     (mid fly-out and after, with the toast), and the all-clear state;
   - the copy fallback box;
@@ -51,7 +51,7 @@ The command exits non-zero when a check fails, and prints each failed check.
   - the card with no host style variables, and with reduced motion.
 
   It also checks:
-  - Post on X opens the X intent with the exact post text, and Copy & open Instagram opens
+  - Open in X opens the X intent with the exact post text, and Copy for Instagram opens
     `https://www.instagram.com/` only after the copy worked;
   - the deck shows 3 slides and "1 of 3", ArrowRight moves it, and Skip leaves 2 slides and a toast;
   - Spicier asks Claude for only the rewritten idea, and "Get 3 new ideas" sends `ui/message`;

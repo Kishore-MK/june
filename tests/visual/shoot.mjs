@@ -191,28 +191,28 @@ async function interactions(theme, w) {
   await settle(page, 300);
   await shot(card, "02-ig-tab");
 
-  // Copy & open Instagram: copies, then opens instagram.com.
+  // Copy for Instagram: copies, then opens instagram.com.
   await idea(inner, 0)
-    .getByRole("button", { name: /Copy & open Instagram/ })
+    .getByRole("button", { name: /Copy for Instagram/ })
     .click();
   await settle(page, 500);
   await shot(card, "03-copied");
   const marks1 = await entries(page, "tools/call");
   check(
-    `${card.tag}: Copy & open Instagram calls june_mark copied_ig`,
+    `${card.tag}: Copy for Instagram calls june_mark copied_ig`,
     marks1.some((e) => e.detail.name === "june_mark" && e.detail.arguments?.action === "copied_ig"),
   );
   const igLinks = await entries(page, "ui/open-link");
   check(
-    `${card.tag}: Copy & open Instagram opens instagram.com`,
+    `${card.tag}: Copy for Instagram opens instagram.com`,
     igLinks[0]?.detail?.url === "https://www.instagram.com/",
     igLinks.map((e) => e.detail?.url),
   );
 
-  // Post on X: open-link with the X text prefilled.
+  // Open in X: open-link with the X text prefilled.
   await idea(inner, 0).getByRole("tab", { name: "X" }).click();
   await idea(inner, 0)
-    .getByRole("button", { name: /^Post on/ })
+    .getByRole("button", { name: /^Open in/ })
     .click();
   await settle(page, 500);
   await shot(card, "04-posted");
@@ -224,7 +224,7 @@ async function interactions(theme, w) {
     prefilled = new URL(url).searchParams.get("text") ?? "";
   } catch {}
   check(
-    `${card.tag}: Post on X sends ui/open-link to the x.com intent`,
+    `${card.tag}: Open in X sends ui/open-link to the x.com intent`,
     url.startsWith("https://x.com/intent/tweet?text="),
     url.slice(0, 80),
   );
@@ -343,7 +343,7 @@ async function copyFallback(theme, w) {
     .getByRole("tab", { name: /Instagram/ })
     .click();
   await idea(card.inner, 0)
-    .getByRole("button", { name: /Copy & open Instagram/ })
+    .getByRole("button", { name: /Copy for Instagram/ })
     .click();
   await settle(card.page, 400);
   const box = card.inner.locator(".jn-copybox__area");
@@ -368,6 +368,10 @@ try {
   await still({ theme: "dark", w: 720, scenario: "loading" }, "loading");
   await still({ theme: "light", w: 390, scenario: "error" }, "error");
   await still({ theme: "dark", w: 390, scenario: "error" }, "error");
+  // Claude mobile is about 360 px wide.
+  await still({ theme: "light", w: 360 }, "default");
+  await still({ theme: "dark", w: 360 }, "default");
+  await still({ theme: "light", w: 360, scenario: "long" }, "long");
   await still({ theme: "light", w: 390, vars: "none", tag: "light-390-novars" }, "default");
   await still({ theme: "light", w: 390, reducedMotion: "reduce", tag: "light-390-rm" }, "default");
 } finally {
