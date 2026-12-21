@@ -5,6 +5,7 @@
 #   tests/visual/run.sh            # build + screenshots + checks -> tests/visual/out/
 #   OUT=/some/dir tests/visual/run.sh
 #   ONLY=dark-390 tests/visual/run.sh     # only shots whose name contains this
+#   FLOWS=formats tests/visual/run.sh     # only these flows (interactions,reel,profile,formats,stills)
 #   tests/visual/run.sh serve      # build, then serve the harness on http://localhost:8080
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -22,6 +23,6 @@ fi
 mkdir -p "$out"
 docker run --rm --init --ipc=host \
   -v "$root":/app:ro -v "$out":/out -v june-playwright:/pw \
-  -e OUT=/out -e PW_DIR=/pw -e ONLY="${ONLY:-}" -w /app \
+  -e OUT=/out -e PW_DIR=/pw -e ONLY="${ONLY:-}" -e FLOWS="${FLOWS:-}" -w /app \
   "mcr.microsoft.com/playwright:v${pw_version}-noble" \
   bash -c "[ -d /pw/node_modules/playwright ] || npm i --prefix /pw --no-audit --no-fund --loglevel=error playwright@${pw_version}; node tests/visual/shoot.mjs"

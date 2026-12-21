@@ -185,33 +185,230 @@ export const VideoUrl = z
   .max(2048)
   .pipe(z.url({ protocol: /^https?$/ }));
 
+// ---------- Content formats (plans/13-content-formats.md) ----------
+
+/** What kind of content an idea is. Text is one option, never the default (plans/13). */
+export const FORMATS = [
+  "demo_video",
+  "podcast_clip",
+  "talking_video",
+  "ai_video",
+  "diagram",
+  "carousel",
+  "text",
+] as const;
+export const Format = z.enum(FORMATS);
+export type Format = z.infer<typeof Format>;
+export const VIDEO_FORMATS = ["demo_video", "podcast_clip", "talking_video", "ai_video"] as const;
+export const IMAGE_FORMATS = ["diagram", "carousel"] as const;
+export type VideoFormat = (typeof VIDEO_FORMATS)[number];
+export type ImageFormat = (typeof IMAGE_FORMATS)[number];
+export function isVideoFormat(f: Format): f is VideoFormat {
+  return (VIDEO_FORMATS as readonly Format[]).includes(f);
+}
+export function isImageFormat(f: Format): f is ImageFormat {
+  return (IMAGE_FORMATS as readonly Format[]).includes(f);
+}
+
+/** A video's frame on one platform: aspect ratio, and the resolution June makes AI shots at. */
+export const VideoFrame = z.object({
+  aspect: z.enum(["16:9", "9:16", "1:1", "4:5"]),
+  resolution: z.enum(["720p", "1080p", "4k"]),
+});
+export type VideoFrame = z.infer<typeof VideoFrame>;
+export const ImageFrame = z.object({
+  aspect: z.enum(["16:9", "1:1", "4:5", "3:4"]),
+  resolution: z.enum(["2k", "4k"]),
+});
+export type ImageFrame = z.infer<typeof ImageFrame>;
+export type Frame = VideoFrame | ImageFrame;
+
+const framesHelp =
+  "Leave out to use June's recommended frame (or the creator's saved one). Set it when the creator asks for an aspect ratio or resolution.";
+export const VideoFrames = z
+  .object({ x: VideoFrame.optional(), instagram: VideoFrame.optional() })
+  .describe(framesHelp);
+export const ImageFrames = z
+  .object({ x: ImageFrame.optional(), instagram: ImageFrame.optional() })
+  .describe(framesHelp);
+
+/** One beat of a video: what the creator says (A-roll) and what the viewer sees at that moment. */
+export const VideoBeat = z
+  .object({
+    at: z.number().int().min(0).max(600).describe("Start second"),
+    say: z.string().min(1).max(200).optional().describe("A-roll: what the creator says"),
+    show: z.string().min(1).max(300).describe("What the viewer sees"),
+    source: z
+      .enum(["screen", "film", "ai", "graphic"])
+      .describe(
+        "screen: their screen recording · film: they film it (face or real B-roll) · ai: June makes it, stylized or metaphor only, never the product's real behaviour or a real-looking person · graphic: a text or end card",
+      ),
+    prompt: z
+      .string()
+      .min(1)
+      .max(400)
+      .optional()
+      .describe("Required when source is ai: the AI video prompt (subject, action, camera, light)"),
+    onScreen: z.string().max(80).optional().describe("Text shown over this beat"),
+  })
+  .refine((b) => b.source !== "ai" || Boolean(b.prompt), {
+    message: 'add a prompt to every beat with source "ai"',
+    path: ["prompt"],
+  });
+export type VideoBeat = z.infer<typeof VideoBeat>;
+
+/** The production plan of a video idea (demo, podcast clip, talking video, AI video). */
+export const VideoPlan = z.object({
+  hook: z.object({
+    say: z.string().min(1).max(120).describe("The first line, said by 3 s"),
+    onScreen: z.string().min(1).max(60).describe("About 7 words, on screen by 3 s"),
+  }),
+  frames: VideoFrames.optional(),
+  seconds: z.number().int().min(5).max(600).describe("Total length"),
+  beats: z
+    .array(VideoBeat)
+    .min(2)
+    .max(20)
+    .describe(
+      "In time order, a new shot every 3-5 s. Open on a face or the product moving, never a graphic.",
+    ),
+  ending: z.string().min(1).max(120).describe("The payoff, or one call to action"),
+  audio: z.string().max(120).optional(),
+  references: z
+    .array(ReelReference)
+    .max(4)
+    .optional()
+    .describe(
+      "Videos from june_research this is modelled on: at least one when research returned any",
+    ),
+});
+export type VideoPlan = z.infer<typeof VideoPlan>;
+
+/** One image or slide: a diagram, a carousel slide, or the creator's own screenshot. */
+export const ImageSlide = z
+  .object({
+    headline: z.string().min(1).max(60),
+    visual: z
+      .string()
+      .min(1)
+      .max(400)
+      .describe("What is drawn: one idea, at most 9 nodes, one accent colour, labelled arrows"),
+    source: z
+      .enum(["ai", "screenshot"])
+      .describe("ai: June makes it · screenshot: the creator's real screenshot or chart"),
+    prompt: z
+      .string()
+      .min(1)
+      .max(600)
+      .optional()
+      .describe("Required when source is ai: the image prompt, with every word that must appear"),
+  })
+  .refine((s) => s.source !== "ai" || Boolean(s.prompt), {
+    message: 'add a prompt to every slide with source "ai"',
+    path: ["prompt"],
+  });
+export type ImageSlide = z.infer<typeof ImageSlide>;
+
+/** The plan of an image idea (diagram or carousel). */
+export const ImagePlan = z.object({
+  takeaway: z.string().min(1).max(120).describe("The one point, written first"),
+  frames: ImageFrames.optional(),
+  slides: z
+    .array(ImageSlide)
+    .min(1)
+    .max(10)
+    .describe(
+      "Diagram: 1-4 images. Carousel: 3-10 slides; slide 2 is a second hook, the last asks people to send it on.",
+    ),
+});
+export type ImagePlan = z.infer<typeof ImagePlan>;
+
+/** Something June made on Higgsfield for one beat or slide. */
+export const MediaItem = z.object({
+  kind: z.enum(["video", "image"]),
+  url: z.url({ protocol: /^https?$/ }).max(2048),
+  platform: Platform,
+  /** Index of the beat (video) or slide (image) it was made for. */
+  index: z.number().int().min(0),
+});
+export type MediaItem = z.infer<typeof MediaItem>;
+
+/** Frames the creator chose, by content type and platform (remembered; plans/13 "Frames"). */
+export const SavedFrames = z.partialRecord(
+  Format,
+  z.object({
+    x: z.union([VideoFrame, ImageFrame]).optional(),
+    instagram: z.union([VideoFrame, ImageFrame]).optional(),
+  }),
+);
+export type SavedFrames = z.infer<typeof SavedFrames>;
+
+/** creators.content_formats: picks, the default format and saved frames. */
+export const ContentFormats = z.object({
+  default: Format.nullable().default(null),
+  /** The last 3 picks, newest last. `at` is an ISO date-time. */
+  picks: z
+    .array(z.object({ format: Format, at: z.string() }))
+    .max(3)
+    .default([]),
+  /** Every pick ever recorded (picks keeps only the last 3). */
+  pickCount: z.number().int().min(0).default(0),
+  /** pickCount when the creator last said "Not yet" to the default offer; null if never. */
+  snoozedAt: z.number().int().min(0).nullable().default(null),
+  frames: SavedFrames.default({}),
+});
+export type ContentFormats = z.infer<typeof ContentFormats>;
+
+/** What june_today and the card know about formats right now. */
+export const FormatState = z.object({
+  default: Format.nullable(),
+  /** True when June should show the format picker before writing ideas. */
+  ask: z.boolean(),
+  /** A pick from the last 6 hours (same sitting), so June doesn't ask again; null otherwise. */
+  current: Format.nullable(),
+  picks: z.array(Format).max(3),
+  /** True when the picker should offer "Make <format> your default?" after the next tap. */
+  offerDefault: z.boolean(),
+  frames: SavedFrames,
+});
+export type FormatState = z.infer<typeof FormatState>;
+
 /**
- * One ready-to-post idea, written by the host model, for the platforms the creator has a handle
- * for: X when it has `xText`, Instagram when it has a `reel`. june_show refuses an idea for a
- * platform without a handle, and an Instagram idea without a Reel plan (src/mcp/tools/show.ts).
+ * One ready-to-post idea, written by the host model (plans/13). It has a `format` and the plan for
+ * it (`video` or `image`; none for text). It is for X when it has `xText` and for Instagram when it
+ * has `igCaption` (or an older `reel`). june_show refuses ideas for a platform without a handle,
+ * text on Instagram, and plans that break the format's rules (src/mcp/tools/show.ts).
  */
 export const DraftInput = z.object({
+  /** Required for new ideas (june_show refuses one without it); absent on older drafts. */
+  format: Format.optional().describe(
+    "What to make. Video formats need `video`, diagram and carousel need `image`, text needs only xText.",
+  ),
   xText: z
     .string()
     .min(1)
     .max(280)
     .optional()
-    .describe("The X post, only when the creator has an X handle"),
-  /** Older drafts only: a new Instagram idea is a `reel`, whose caption is the Instagram caption. */
+    .describe(
+      "The X post text (with media: the line above it). Only when the creator has an X handle.",
+    ),
   igCaption: z
     .string()
     .min(1)
     .max(2200)
     .optional()
-    .describe("Leave out: an Instagram idea is a reel, and reel.caption is its caption"),
+    .describe(
+      "The Instagram caption, only when the creator has an Instagram handle. Never for text.",
+    ),
   /** Trend topic this rides on, or "evergreen". */
   trend: z.string().min(1).max(80),
   /** One line on why this should work for this creator. */
   why: z.string().min(1).max(160),
   score: z.number().int().min(1).max(10),
-  reel: ReelPlan.optional().describe(
-    "The Instagram idea as a Reel, only when the creator has an Instagram handle. June makes it on the creator's Higgsfield.",
-  ),
+  video: VideoPlan.optional().describe("The plan for a video format"),
+  image: ImagePlan.optional().describe("The plan for a diagram or carousel"),
+  /** Older drafts only: an Instagram Reel plan. New ideas use `video`. */
+  reel: ReelPlan.optional().describe("Leave out: older drafts only. Use format and video."),
 });
 export type DraftInput = z.infer<typeof DraftInput>;
 
@@ -220,6 +417,8 @@ export const Draft = DraftInput.extend({
   status: DraftStatus,
   /** The finished Reel, saved with june_remember kind "reel_video". */
   videoUrl: VideoUrl.optional(),
+  /** What June made on Higgsfield for this idea's beats or slides. */
+  media: z.array(MediaItem).max(40).optional(),
 });
 export type Draft = z.infer<typeof Draft>;
 
@@ -353,6 +552,8 @@ export const TodayOutput = z.object({
   profile: TodayProfile.optional(),
   /** True once the creator confirmed (or fixed) the profile June learned from their posts. */
   profileConfirmed: z.boolean(),
+  /** Formats: whether to ask first, the default, recent picks and saved frames (plans/13). */
+  format: FormatState.optional(),
 });
 export type TodayOutput = z.infer<typeof TodayOutput>;
 
@@ -406,9 +607,16 @@ export const ShowInput = z
     layout: z.string().max(20000).optional(),
     /** What June learned from their posts, for the creator to confirm or fix. Shown first. */
     profile: ProfileDraft.optional(),
+    /** Show the format picker ("What do you want to make today?") instead of ideas. */
+    ask: z
+      .object({
+        suggested: Format.describe("June's pick for today's topic"),
+        why: z.string().min(1).max(120).describe("One line on why, from research or their posts"),
+      })
+      .optional(),
   })
-  .refine((s) => Boolean(s.drafts?.length || s.profile), {
-    message: "send drafts (1-3 ideas), a profile, or both",
+  .refine((s) => Boolean(s.drafts?.length || s.profile || s.ask), {
+    message: "send drafts (1-3 ideas), a profile, or ask (the format picker)",
     path: ["drafts"],
   });
 export type ShowInput = z.infer<typeof ShowInput>;
@@ -418,6 +626,8 @@ export const ShowOutput = z.object({
   usedCustomLayout: z.boolean(),
   /** Parse problems with `layout`, so the model can fix them on the next call. */
   layoutErrors: z.array(z.string()).max(5),
+  /** Warnings that don't block, e.g. a frame that goes against the platform. */
+  notes: z.array(z.string().max(200)).max(6).optional(),
 });
 export type ShowOutput = z.infer<typeof ShowOutput>;
 
@@ -431,6 +641,10 @@ export const CardMeta = z.object({
   dashboardUrl: z.url({ protocol: /^https?$/ }).optional(),
   /** The profile Claude filled from the creator's posts, for them to confirm or fix. */
   profile: ProfileDraft.optional(),
+  /** The format picker, when june_show was called with `ask`. */
+  ask: ShowInput.shape.ask,
+  /** Format state for the picker's default offer and the "Format · Change" chip. */
+  format: FormatState.optional(),
 });
 export type CardMeta = z.infer<typeof CardMeta>;
 
@@ -470,12 +684,38 @@ export const MarkInput = z.object({
 });
 export type MarkInput = z.infer<typeof MarkInput>;
 
+/** Card-only: the creator picked a format, chose a default, or changed a frame (plans/13). */
+export const FormatInput = z
+  .object({
+    pick: Format.optional(),
+    /** Save `pick` (or the last pick) as the default. Text can't be the default. */
+    makeDefault: z.boolean().optional(),
+    clearDefault: z.boolean().optional(),
+    /** "Not yet" to the default offer. */
+    snooze: z.boolean().optional(),
+    frame: z
+      .object({
+        format: Format,
+        platform: Platform,
+        aspect: z.enum(["16:9", "9:16", "1:1", "4:5", "3:4"]),
+        resolution: z.enum(["720p", "1080p", "4k", "2k"]),
+      })
+      .optional(),
+    /** With `frame`: also set this idea's frame for that platform. */
+    draftId: z.string().uuid().optional(),
+  })
+  .refine((f) => Boolean(f.pick || f.makeDefault || f.clearDefault || f.snooze || f.frame), {
+    message: "send pick, makeDefault, clearDefault, snooze or frame",
+  });
+export type FormatInput = z.infer<typeof FormatInput>;
+
 export const TOOL_NAMES = {
   today: "june_today",
   show: "june_show",
   remember: "june_remember",
   mark: "june_mark",
   uiGuide: "june_ui_guide",
+  format: "june_format",
 } as const;
 
 export const CARD_RESOURCE_URI = "ui://june/card.html";

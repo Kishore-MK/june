@@ -17,6 +17,10 @@ const { chromium } = require("playwright");
 
 const OUT = process.env.OUT ?? new URL("./out/", import.meta.url).pathname;
 const ONLY = process.env.ONLY ?? ""; // substring filter on shot names
+// Which groups of flows to run (comma list): interactions, reel, profile, formats, stills. All
+// when empty. ONLY still filters the shots inside them.
+const FLOWS = new Set((process.env.FLOWS ?? "").split(",").filter(Boolean));
+const runs = (flow) => FLOWS.size === 0 || FLOWS.has(flow);
 mkdirSync(OUT, { recursive: true });
 
 const server = await startServer(8080);
@@ -47,6 +51,10 @@ async function openCard({ theme, w, scenario = "rule", vars = "claude", tag, red
     reducedMotion: reducedMotion ?? "no-preference",
     permissions: ["clipboard-read", "clipboard-write"],
   });
+  // Higgsfield's media host, offline: plain monochrome slides for the made-images scenario.
+  await context.route("https://cdn.higgsfield.ai/harness/*.svg", (route) =>
+    route.fulfill({ contentType: "image/svg+xml", body: slideSvg(route.request().url()) }),
+  );
   const page = await context.newPage();
   const consoleErrors = [];
   page.on("console", (m) => {
@@ -72,9 +80,26 @@ async function openCard({ theme, w, scenario = "rule", vars = "claude", tag, red
   if (scenario === "error") await inner.locator(".jn-error").waitFor();
   else if (scenario === "waiting" || scenario === "loading") await sleep(600);
   else if (scenario === "profile") await inner.locator(".jn-profile").first().waitFor();
+  else if (scenario.startsWith("picker")) await inner.locator(".jn-picker").first().waitFor();
   else await inner.locator(".jn-idea").first().waitFor();
+  // Made images: wait until every thumbnail has loaded (the route below serves them).
+  await inner
+    .locator(".jn-thumb img")
+    .evaluateAll((imgs) =>
+      Promise.all(
+        imgs.map((img) =>
+          img.complete ? null : new Promise((r) => img.addEventListener("load", r, { once: true })),
+        ),
+      ),
+    );
   await settle(page);
   return { context, page, inner, consoleErrors, tag: tag ?? `${theme}-${w}` };
+}
+
+/** A 4:5 placeholder slide: a big number and a few grey lines, like a carousel page. */
+function slideSvg(url) {
+  const n = url.match(/slide-(\d+)/)?.[1] ?? "1";
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1000"><rect width="800" height="1000" fill="#f4f1ea"/><text x="64" y="220" font-family="Helvetica, Arial, sans-serif" font-size="180" font-weight="700" fill="#141413">${n}</text><rect x="64" y="300" width="560" height="36" rx="6" fill="#141413"/><rect x="64" y="360" width="420" height="36" rx="6" fill="#141413"/><rect x="64" y="460" width="672" height="16" rx="4" fill="#b8b2a6"/><rect x="64" y="496" width="600" height="16" rx="4" fill="#b8b2a6"/><rect x="64" y="532" width="640" height="16" rx="4" fill="#b8b2a6"/><circle cx="400" cy="780" r="120" fill="none" stroke="#141413" stroke-width="10"/></svg>`;
 }
 
 /** Waits for the card height (size-changed) to stop moving and entrance animations to finish. */
@@ -494,6 +519,103 @@ async function profileFlow(theme, w) {
   await quick.context.close();
 }
 
+/**
+ * Content formats (plans/13): the picker (and its default offer after a tap), a demo for X, a
+ * podcast clip for both platforms, a diagram, a carousel and made images. Stills at the given
+ * theme and width, plus what a tap sends.
+ */
+async function formatFlow(theme, w) {
+  for (const scenario of ["picker", "demox", "podcastboth", "diagram", "carousel", "madeimages"]) {
+    await still({ theme, w, scenario }, scenario);
+  }
+
+  // The picker tap: june_format records the pick, the chat gets "Let's make a demo video.", and
+  // the default offer shows because the last two picks were demo videos.
+  const offer = await openCard({ theme, w, scenario: "pickeroffer" });
+  check(
+    `${offer.tag}: an X creator's picker offers Text post`,
+    (await offer.inner.getByText("Text post").count()) === 1,
+  );
+  await offer.inner.locator(".jn-pick.is-suggested").click();
+  await offer.inner.getByText(/your default\?/).waitFor({ timeout: 3000 });
+  await settle(offer.page, 300);
+  const formatCalls = (await entries(offer.page, "tools/call")).filter(
+    (e) => e.detail?.name === "june_format",
+  );
+  check(
+    `${offer.tag}: a pick calls june_format`,
+    formatCalls[0]?.detail?.arguments?.pick === "demo_video",
+    formatCalls.map((e) => e.detail?.arguments),
+  );
+  const said = (await entries(offer.page, "ui/message")).map((e) => e.detail?.content?.[0]?.text);
+  check(`${offer.tag}: a pick tells Claude`, said[0] === "Let's make a demo video.", said);
+  await shot(offer, "pickeroffer");
+  await inspect(offer, `${offer.tag} pickeroffer`);
+  check(
+    `${offer.tag} pickeroffer: no console errors or CSP violations`,
+    offer.consoleErrors.length === 0,
+    offer.consoleErrors,
+  );
+  await offer.context.close();
+
+  // Make on a demo: the cost first, for X in X's frame.
+  const demo = await openCard({ theme, w, scenario: "demox" });
+  await demo.inner.getByRole("button", { name: /^Make for X · 16:9/ }).click();
+  await demo.inner.getByRole("button", { name: /^Make it/ }).waitFor({ timeout: 3000 });
+  await settle(demo.page, 300);
+  const makes = (await entries(demo.page, "tools/call")).filter(
+    (e) => e.detail?.name === "june_make",
+  );
+  check(
+    `${demo.tag}: Make asks june_make for the X cost first`,
+    makes[0]?.detail?.arguments?.platform === "x" && makes[0]?.detail?.arguments?.confirm === false,
+    makes.map((e) => e.detail?.arguments),
+  );
+  await shot(demo, "demox-cost");
+  await inspect(demo, `${demo.tag} demox cost`);
+  await demo.context.close();
+
+  // A podcast clip on the Instagram tab: the 9:16 frame and the AI label hint.
+  const pod = await openCard({ theme, w, scenario: "podcastboth" });
+  await idea(pod.inner, 0)
+    .getByRole("tab", { name: /Instagram/ })
+    .click();
+  await settle(pod.page, 300);
+  check(
+    `${pod.tag}: Instagram tab offers Make for Instagram · 9:16`,
+    (await pod.inner.getByRole("button", { name: /^Make for Instagram · 9:16/ }).count()) === 1,
+  );
+  check(
+    `${pod.tag}: Instagram tab shows the AI label hint`,
+    (await pod.inner.getByText("Label it as AI on Instagram if it looks real.").count()) === 1,
+  );
+  await shot(pod, "podcastboth-ig");
+  await inspect(pod, `${pod.tag} podcastboth ig`);
+
+  // Frame chips: Change opens the choices; a choice saves through june_format.
+  await idea(pod.inner, 0).getByRole("button", { name: "Change the X frame" }).click();
+  await settle(pod.page, 300);
+  await shot(pod, "podcastboth-frame");
+  await inspect(pod, `${pod.tag} frame edit`);
+  await idea(pod.inner, 0).getByRole("button", { name: "1080p" }).click();
+  await settle(pod.page, 500);
+  const frames = (await entries(pod.page, "tools/call")).filter(
+    (e) => e.detail?.name === "june_format",
+  );
+  check(
+    `${pod.tag}: a frame choice saves through june_format`,
+    frames[0]?.detail?.arguments?.frame?.resolution === "1080p" &&
+      frames[0]?.detail?.arguments?.frame?.platform === "x",
+    frames.map((e) => e.detail?.arguments),
+  );
+  check(
+    `${pod.tag} formats: no console errors or CSP violations`,
+    pod.consoleErrors.length === 0,
+    pod.consoleErrors,
+  );
+  await pod.context.close();
+}
+
 async function still(opts, name) {
   const card = await openCard(opts);
   await shot(card, name);
@@ -532,16 +654,33 @@ async function copyFallback(theme, w) {
 }
 
 try {
-  for (const theme of ["light", "dark"]) {
-    for (const w of [390, 720]) await interactions(theme, w);
+  if (runs("interactions")) {
+    for (const theme of ["light", "dark"]) {
+      for (const w of [390, 720]) await interactions(theme, w);
+    }
+    await copyFallback("light", 390);
   }
-  await copyFallback("light", 390);
-  await reelFlow("light", 390);
-  await reelFlow("dark", 390);
-  await reelFlow("light", 720);
-  await profileFlow("light", 390);
-  await profileFlow("dark", 390);
-  await profileFlow("light", 720);
+  if (runs("reel")) {
+    await reelFlow("light", 390);
+    await reelFlow("dark", 390);
+    await reelFlow("light", 720);
+  }
+  if (runs("profile")) {
+    await profileFlow("light", 390);
+    await profileFlow("dark", 390);
+    await profileFlow("light", 720);
+  }
+  if (runs("formats")) {
+    await formatFlow("light", 390);
+    await formatFlow("dark", 720);
+  }
+  if (runs("stills")) await stills();
+} finally {
+  await browser.close();
+  server.close();
+}
+
+async function stills() {
   await still({ theme: "light", w: 390, scenario: "norule" }, "norule");
   await still({ theme: "dark", w: 720, scenario: "xonly" }, "xonly");
   await still({ theme: "light", w: 390, scenario: "xonly" }, "xonly");
@@ -558,9 +697,6 @@ try {
   await still({ theme: "light", w: 360, scenario: "long" }, "long");
   await still({ theme: "light", w: 390, vars: "none", tag: "light-390-novars" }, "default");
   await still({ theme: "light", w: 390, reducedMotion: "reduce", tag: "light-390-rm" }, "default");
-} finally {
-  await browser.close();
-  server.close();
 }
 
 writeFileSync(join(OUT, "report.json"), JSON.stringify(report, null, 2));

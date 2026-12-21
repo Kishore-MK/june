@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { type Post, ProfileStats, TodayOutput, type VoiceProfile } from "@/core/contracts";
 import { creators, drafts, rules, voiceProfiles } from "@/db/schema";
+import { FORMAT_INFO } from "@/formats/catalog";
 import { dayAt, makePost, questionWinsFixture } from "@/learn/__fixtures__/posts";
 import {
   cleanupCreators,
@@ -43,25 +44,34 @@ function errorText<T>(r: ToolResult<T>): string {
 
 describe("next (harness prompt)", () => {
   it("stays under 600 characters in every combination", () => {
-    for (let mask = 0; mask < 1024; mask++) {
+    const labels = Object.values(FORMAT_INFO).map((f) => f.label);
+    let longest = 0;
+    for (let mask = 0; mask < 4096; mask++) {
       const b = (i: number) => Boolean(mask & (1 << i));
-      const text = buildNext({
-        hasHandles: b(0),
-        needsVoice: b(1),
-        hasRecent: b(2),
-        hasTrends: b(3),
-        hasObservation: b(4),
-        postedFromJune: b(5) ? 3 : 0,
-        hasFocus: b(6),
-        hasOnboarding: b(7),
-        platforms: { x: b(8), instagram: b(9) },
-      });
-      expect(text.length).toBeLessThanOrEqual(NEXT_MAX);
-      expect(text.endsWith("…")).toBe(false);
+      const ask = b(10);
+      const isDefault = b(11);
+      for (const label of ask ? [null] : labels) {
+        const text = buildNext({
+          hasHandles: b(0),
+          needsVoice: b(1),
+          hasRecent: b(2),
+          hasTrends: b(3),
+          hasObservation: b(4),
+          postedFromJune: b(5) ? 3 : 0,
+          hasFocus: b(6),
+          hasOnboarding: b(7),
+          platforms: { x: b(8), instagram: b(9) },
+          format: { ask, label, isDefault },
+        });
+        longest = Math.max(longest, text.length);
+        expect(text.length).toBeLessThanOrEqual(NEXT_MAX);
+        expect(text.endsWith("…")).toBe(false);
+      }
     }
+    expect(longest).toBeGreaterThan(400);
   });
 
-  it("asks only for the platforms the creator has, and Instagram always as a Reel", () => {
+  it("asks the format first, or names the format and where each plan goes", () => {
     const base = {
       hasHandles: true,
       needsVoice: false,
@@ -70,20 +80,55 @@ describe("next (harness prompt)", () => {
       hasObservation: false,
       postedFromJune: 0,
       hasFocus: false,
+      platforms: { x: true, instagram: true },
+    };
+    const ask = buildNext({ ...base, format: { ask: true, label: null, isDefault: false } });
+    expect(ask).toMatch(/^First ask the format: call june_show with `ask` \{suggested, why\}/);
+    expect(ask).toContain("write the ideas in the format they pick");
+    expect(ask).not.toContain("Format:");
+    const picked = buildNext({
+      ...base,
+      format: { ask: false, label: "Carousel", isDefault: false },
+    });
+    expect(picked).toContain("Format: Carousel.");
+    expect(picked).toContain("Video → `video`, diagram/carousel → `image`, text → xText (X only).");
+    expect(picked).not.toContain("june_show with `ask`");
+    const byDefault = buildNext({
+      ...base,
+      format: { ask: false, label: "Demo video", isDefault: true },
+    });
+    expect(byDefault).toContain("Format: Demo video (their default).");
+    // After a first-visit voice profile and posted drafts, the ask still reads in order.
+    const first = buildNext({
+      ...base,
+      needsVoice: true,
+      postedFromJune: 2,
+      format: { ask: true, label: null, isDefault: false },
+    });
+    expect(first.indexOf("postedFromJune")).toBeLessThan(first.indexOf("VoiceProfile"));
+    expect(first.indexOf("VoiceProfile")).toBeLessThan(first.indexOf("june_show with `ask`"));
+    expect(first.indexOf("june_show with `ask`")).toBeLessThan(first.indexOf("Write 3 drafts"));
+  });
+
+  it("asks only for the platforms the creator has", () => {
+    const base = {
+      hasHandles: true,
+      needsVoice: false,
+      hasRecent: true,
+      hasTrends: true,
+      hasObservation: false,
+      postedFromJune: 0,
+      hasFocus: false,
+      format: { ask: false, label: "Demo video", isDefault: false },
     };
     const xOnly = buildNext({ ...base, platforms: { x: true, instagram: false } });
     expect(xOnly).toContain("X only");
-    expect(xOnly).toContain("≤ 280");
-    expect(xOnly).toContain("no `reel`");
+    expect(xOnly).toContain("no igCaption");
     const igOnly = buildNext({ ...base, platforms: { x: false, instagram: true } });
     expect(igOnly).toContain("Instagram only");
-    expect(igOnly).toContain("Reel");
-    expect(igOnly).toContain("no `xText`");
-    expect(igOnly).not.toContain("≤ 280");
+    expect(igOnly).toContain("no xText");
     const both = buildNext({ ...base, platforms: { x: true, instagram: true } });
-    expect(both).toContain("xText");
-    expect(both).toContain("`reel`");
-    expect(both).toContain("never a caption alone");
+    expect(both).toContain("xText for X, igCaption for Instagram");
   });
 
   it("asks for a voice profile on first visit and for drafts otherwise", () => {
@@ -95,6 +140,7 @@ describe("next (harness prompt)", () => {
       postedFromJune: 0,
       hasFocus: false,
       platforms: { x: true, instagram: true },
+      format: { ask: false, label: "Podcast clip", isDefault: false },
     };
     const first = buildNext({ ...base, needsVoice: true });
     expect(first).toContain("VoiceProfile");
@@ -104,8 +150,8 @@ describe("next (harness prompt)", () => {
     expect(usual).toMatch(/^Write 3 drafts/);
     expect(usual).toContain("`trends`");
     expect(usual).toContain("ruleProposal");
-    expect(usual).toContain("≤ 280");
-    expect(usual).toContain("≤ 5 hashtags");
+    expect(usual).toContain("Format: Podcast clip.");
+    expect(usual).toContain("xText for X, igCaption for Instagram");
   });
 });
 
@@ -193,7 +239,9 @@ describe.skipIf(!hasDb)("june_today", () => {
     expect(out.rules.map((r) => r.text)).not.toContain("Gone");
     expect(out.trends.map((t) => t.topic)).toEqual(["buildinpublic", "indie hackers"]);
     expect(out.spentTodayUsd).toBe(0.0123);
-    expect(out.next).toMatch(/^Write 3 drafts/);
+    // No format default and no pick yet: June asks the format before the ideas.
+    expect(out.format?.ask).toBe(true);
+    expect(out.next).toMatch(/^First ask the format: .* Write 3 drafts/);
     // plans/06: at most 2 searches per platform.
     // The creator's own posts are never trends.
     expect(monid.client.trends).toHaveBeenCalledWith("x", ["indie hackers", "dev tools"], {
@@ -426,12 +474,18 @@ describe.skipIf(!hasDb)("june_today", () => {
     const creator = await makeCreator(db);
     const ctxBase = makeCtx(db, creator);
     const draft = {
+      format: "talking_video" as const,
       xText:
         "Shipping small things often beats shipping one big thing rarely. What did you ship today?",
-      reel: {
-        hook: "Small ships, every day",
-        caption: "Small ships, every day.\n\nWhat did you ship today?\n\n#buildinpublic",
-        broll: [{ shot: "Pushing a tiny commit", seconds: 4, source: "film" as const }],
+      igCaption: "Small ships, every day.\n\nWhat did you ship today?\n\n#buildinpublic",
+      video: {
+        hook: { say: "Small ships, every day.", onScreen: "Small ships, every day" },
+        seconds: 20,
+        beats: [
+          { at: 0, say: "Small ships, every day.", show: "Me at my desk", source: "film" as const },
+          { at: 4, show: "Pushing a tiny commit", source: "screen" as const },
+        ],
+        ending: "What did you ship today?",
       },
       trend: "evergreen",
       why: "Invites replies",
@@ -485,6 +539,73 @@ describe.skipIf(!hasDb)("june_today", () => {
     const second = success(await juneToday(ctx, {}));
     expect(second.observation).toBeNull();
     expect(second.next).not.toContain("ruleProposal");
+  });
+
+  describe("format", () => {
+    const NOW = new Date("2026-12-22T12:00:00.000Z");
+    const hoursAgo = (h: number) => new Date(NOW.getTime() - h * 3_600_000).toISOString();
+    async function todayWith(contentFormats: unknown) {
+      const creator = await makeCreator(db);
+      await db.insert(voiceProfiles).values({ creatorId: creator.id, profile: VOICE });
+      await db
+        .update(creators)
+        .set({ contentFormats: contentFormats as Record<string, unknown> | null })
+        .where(eq(creators.id, creator.id));
+      const monid = fakeMonid({ x: questionWinsFixture() });
+      const ctx = makeCtx(db, creator, { monidFor: monid.monidFor, now: () => NOW });
+      const out = success(await juneToday(ctx, {}));
+      expect(() => TodayOutput.parse(out)).not.toThrow();
+      return out;
+    }
+
+    it("asks the format when there is no default and no pick in 6 h", async () => {
+      const fresh = await todayWith(null);
+      expect(fresh.format).toMatchObject({ ask: true, default: null, current: null, picks: [] });
+      expect(fresh.next).toContain("june_show with `ask`");
+      // A pick from 7 hours ago is a past visit: June asks again.
+      const old = await todayWith({
+        picks: [{ format: "carousel", at: hoursAgo(7) }],
+        pickCount: 1,
+      });
+      expect(old.format).toMatchObject({ ask: true, current: null, picks: ["carousel"] });
+      expect(old.next).toContain("june_show with `ask`");
+    });
+
+    it("doesn't ask within 6 hours of a pick", async () => {
+      const out = await todayWith({
+        picks: [{ format: "carousel", at: hoursAgo(1) }],
+        pickCount: 1,
+      });
+      expect(out.format).toMatchObject({ ask: false, current: "carousel", default: null });
+      expect(out.next).toContain("Format: Carousel.");
+      expect(out.next).not.toContain("june_show with `ask`");
+    });
+
+    it("uses the default", async () => {
+      const out = await todayWith({
+        default: "demo_video",
+        frames: { demo_video: { x: { aspect: "9:16", resolution: "1080p" } } },
+      });
+      expect(out.format).toMatchObject({
+        ask: false,
+        default: "demo_video",
+        current: null,
+        frames: { demo_video: { x: { aspect: "9:16", resolution: "1080p" } } },
+      });
+      expect(out.next).toContain("Demo video (their default)");
+      expect(out.next).not.toContain("june_show with `ask`");
+    });
+
+    it("this sitting's pick wins over the default", async () => {
+      const out = await todayWith({
+        default: "demo_video",
+        picks: [{ format: "diagram", at: hoursAgo(2) }],
+        pickCount: 1,
+      });
+      expect(out.format).toMatchObject({ ask: false, current: "diagram", default: "demo_video" });
+      expect(out.next).toContain("Format: Diagram.");
+      expect(out.next).not.toContain("(their default)");
+    });
   });
 
   it("only sees its own creator's memory", async () => {

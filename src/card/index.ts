@@ -15,6 +15,7 @@
 import { RESOURCE_MIME_TYPE, registerAppResource } from "@modelcontextprotocol/ext-apps/server";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { CARD_RESOURCE_URI } from "@/core/contracts";
+import { HIGGSFIELD_MEDIA_DOMAINS } from "@/reels/higgsfield";
 import { JUNE_UI_PROMPT } from "./generated/openui";
 
 export { type CardContent, draftsToOpenUI } from "./openui-lang";
@@ -43,13 +44,14 @@ export interface CardResourceUiMeta {
 
 /**
  * `_meta` of the card resource (listing and resources/read content item).
- * CSP stays minimal: no connectDomains, since all data goes through app.callServerTool; the only
- * resource origin is Claude's font host.
+ * CSP stays minimal: no connectDomains, since all data goes through app.callServerTool. Resource
+ * origins are Claude's font host and the Higgsfield media origins (src/reels/higgsfield.ts), so
+ * made images and clips show as thumbnails.
  */
 export function cardResourceMeta(): { ui: CardResourceUiMeta } {
   return {
     ui: {
-      csp: { resourceDomains: [HOST_FONT_ORIGIN] },
+      csp: { resourceDomains: [HOST_FONT_ORIGIN, ...HIGGSFIELD_MEDIA_DOMAINS] },
       prefersBorder: false,
       permissions: { clipboardWrite: {} },
       availableDisplayModes: ["inline", "fullscreen"],
