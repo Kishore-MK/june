@@ -31,9 +31,15 @@ import {
 import { db } from "@/db/client";
 import { monidFor } from "@/monid";
 import {
+  juneMake,
   juneMakeReel,
+  juneMakeStatus,
   juneReelStatus,
+  MAKE_TOOL_NAMES,
+  MakeInput,
+  MakeJobOutput,
   MakeReelInput,
+  MakeStatusInput,
   REEL_TOOL_NAMES,
   ReelJobOutput,
   ReelStatusInput,
@@ -252,18 +258,59 @@ export function registerJuneTools(server: McpServer, opts: RegisterOptions = {})
     bind(RESEARCH_TOOL_NAME, (ctx, input) => juneResearch(ctx, input), opts),
   );
 
-  // Reels: Claude calls these when the creator asks for a Reel, and the card's Make this Reel
-  // button calls them too (visibility model + app). Appended last so the order above stays stable.
-  const reelMeta = {
+  // Make: Claude calls these when the creator wants an idea's AI shots or images, and the card's
+  // Make buttons call them too (visibility model + app). They replace june_make_reel and
+  // june_reel_status, which stay below as card-only aliases for cards opened before june_make.
+  const makeMeta = {
     ui: { resourceUri: CARD_RESOURCE_URI, visibility: ["model" as const, "app" as const] },
   };
+  registerAppTool(
+    server,
+    MAKE_TOOL_NAMES.make,
+    {
+      title: "Make AI shots or images on Higgsfield",
+      description:
+        "Makes the AI parts of an idea on the creator's own Higgsfield account (connected in the June dashboard): one clip per `ai` beat of a video plan, or one image per `ai` slide of a diagram or carousel, in the chosen platform's frame (aspect ratio and resolution); beats and slides the creator films, records or supplies are never made. Call it with confirm false, tell the creator the credit cost it returns, and call it with confirm true only after they agree. An idea for both X and Instagram is made once per platform, each with its own cost. If it returns needs_connect, give the creator the url to connect Higgsfield in June.",
+      inputSchema: MakeInput,
+      outputSchema: MakeJobOutput,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
+      _meta: makeMeta,
+    },
+    bind(MAKE_TOOL_NAMES.make, juneMake, opts),
+  );
+  registerAppTool(
+    server,
+    MAKE_TOOL_NAMES.status,
+    {
+      title: "Check AI shots or images on Higgsfield",
+      description:
+        "Checks the shots or images that june_make started for one platform and saves each finished one on the idea (`media`, with its beat or slide index). Clips usually take 1–3 minutes and images less, so call it again after a short wait, or tell the creator the June card shows the progress. A failed state, or a shot that failed, comes with a short reason to pass on.",
+      inputSchema: MakeStatusInput,
+      outputSchema: MakeJobOutput,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: true,
+      },
+      _meta: makeMeta,
+    },
+    bind(MAKE_TOOL_NAMES.status, juneMakeStatus, opts),
+  );
+  // Card-only aliases: cards opened before june_make still call these (same steps, same output).
+  const aliasMeta = { ui: { resourceUri: CARD_RESOURCE_URI, visibility: ["app" as const] } };
   registerAppTool(
     server,
     REEL_TOOL_NAMES.make,
     {
       title: "Make a Reel on Higgsfield",
       description:
-        "Makes a draft's Reel video on the creator's own Higgsfield account (connected in the June dashboard), from the reel plan saved with june_show. When the creator asks for the Reel, call it with confirm false, tell them the credit cost it returns, and call it with confirm true only after they agree. If it returns needs_connect, give the creator the url to connect Higgsfield in June. The June card's Make this Reel button runs the same steps.",
+        "Called by June cards opened before june_make existed: it makes an older draft's Reel (vertical 9:16) on the creator's Higgsfield account, or an idea's Instagram shots. It takes confirm false for the credit cost and confirm true to start, like june_make. It is hidden from the model: call june_make instead.",
       inputSchema: MakeReelInput,
       outputSchema: ReelJobOutput,
       annotations: {
@@ -272,7 +319,7 @@ export function registerJuneTools(server: McpServer, opts: RegisterOptions = {})
         idempotentHint: false,
         openWorldHint: true,
       },
-      _meta: reelMeta,
+      _meta: aliasMeta,
     },
     bind(REEL_TOOL_NAMES.make, juneMakeReel, opts),
   );
@@ -282,7 +329,7 @@ export function registerJuneTools(server: McpServer, opts: RegisterOptions = {})
     {
       title: "Check a Reel on Higgsfield",
       description:
-        "Checks a Reel that june_make_reel started and, once Higgsfield is done, saves the video link on the draft and returns it (videoUrl, plus videoUrls when there are several clips). Videos usually take 1–3 minutes, so call it again after a short wait, or tell the creator the June card shows the progress. A failed state comes with a short reason to pass on.",
+        "Called by June cards opened before june_make_status existed: it checks a Reel that june_make_reel started and saves the video link once Higgsfield is done. A failed state comes with a short reason. It is hidden from the model: call june_make_status instead.",
       inputSchema: ReelStatusInput,
       outputSchema: ReelJobOutput,
       annotations: {
@@ -291,7 +338,7 @@ export function registerJuneTools(server: McpServer, opts: RegisterOptions = {})
         idempotentHint: true,
         openWorldHint: true,
       },
-      _meta: reelMeta,
+      _meta: aliasMeta,
     },
     bind(REEL_TOOL_NAMES.status, juneReelStatus, opts),
   );

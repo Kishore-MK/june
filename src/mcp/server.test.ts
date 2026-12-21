@@ -91,7 +91,7 @@ describe("registerJuneTools", () => {
     expect(() => registerJuneTools(server)).not.toThrow();
   });
 
-  it("lists 10 tools in a stable order with titles, schemas and annotations", async () => {
+  it("lists 12 tools in a stable order with titles, schemas and annotations", async () => {
     const client = await connect(offline);
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name)).toEqual([
@@ -101,6 +101,8 @@ describe("registerJuneTools", () => {
       TOOL_NAMES.mark,
       TOOL_NAMES.uiGuide,
       "june_research",
+      "june_make",
+      "june_make_status",
       "june_make_reel",
       "june_reel_status",
       "june_profile_save",
@@ -149,10 +151,15 @@ describe("registerJuneTools", () => {
         ui: { resourceUri: CARD_RESOURCE_URI, visibility: ["app"] },
       });
     }
-    // Reels: Claude and the card both call these.
-    for (const name of ["june_make_reel", "june_reel_status"]) {
+    // Make: Claude and the card both call these; the older Reel tools are card-only aliases.
+    for (const name of ["june_make", "june_make_status"]) {
       expect(tools.find((t) => t.name === name)?._meta).toMatchObject({
         ui: { resourceUri: CARD_RESOURCE_URI, visibility: ["model", "app"] },
+      });
+    }
+    for (const name of ["june_make_reel", "june_reel_status"]) {
+      expect(tools.find((t) => t.name === name)?._meta).toMatchObject({
+        ui: { resourceUri: CARD_RESOURCE_URI, visibility: ["app"] },
       });
     }
     expect(client.getInstructions()).toBe(SERVER_INSTRUCTIONS);
