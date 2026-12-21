@@ -3,7 +3,6 @@ import {
   type CardContent,
   cardResourceMeta,
   cardToolMeta,
-  claudeSandboxDomain,
   draftsToOpenUI,
   parseOpenUI,
   registerCardResource,
@@ -193,15 +192,10 @@ describe("uiGuide", () => {
 });
 
 describe("card _meta", () => {
-  it("computes Claude's sandbox domain like the docs example", () => {
-    // https://claude.com/docs/connectors/building/mcp-apps/getting-started#set-ui-domain-for-claude
-    expect(claudeSandboxDomain("https://example.com/mcp")).toBe(
-      "c3d80a4ed901ee05b21755a88273b4a4.claudemcpcontent.com",
-    );
-    // printf %s https://june.kishrex.com/mcp | shasum -a 256 | cut -c1-32
-    expect(cardResourceMeta("https://june.kishrex.com/mcp").ui.domain).toBe(
-      "5e81d2a28f234d83a6c960941278bba4.claudemcpcontent.com",
-    );
+  it("leaves out ui.domain, which only cards with their own OAuth or CORS need", () => {
+    // A domain that differs from the stored connector URL makes Claude show "Unable to reach".
+    // https://claude.com/docs/connectors/building/mcp-apps/troubleshooting#ui-domain-validation-fails
+    expect(cardResourceMeta().ui).not.toHaveProperty("domain");
   });
 
   it("links tools to the card resource", () => {
@@ -212,8 +206,7 @@ describe("card _meta", () => {
   });
 
   it("keeps the resource CSP minimal", () => {
-    const { ui } = cardResourceMeta(null);
-    expect(ui.domain).toBeUndefined();
+    const { ui } = cardResourceMeta();
     expect(ui.csp).toEqual({ resourceDomains: ["https://assets.claude.ai"] });
     expect(ui).not.toHaveProperty("csp.connectDomains");
     expect(ui.availableDisplayModes).toEqual(["inline", "fullscreen"]);
