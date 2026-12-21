@@ -5,14 +5,16 @@
  *
  * Where `_meta.ui` fields go (ext-apps 2.2.0 spec.types.d.ts + Claude's MCP Apps docs):
  * - tool `_meta.ui`: only `resourceUri` (and `visibility`). Hosts ignore `csp` there.
- * - resource content item `_meta.ui` (resources/read): `csp`, `domain`, `prefersBorder`,
- *   `permissions`, `availableDisplayModes`. Claude reads `domain` from that content item.
+ * - resource content item `_meta.ui` (resources/read): `csp`, `prefersBorder`, `permissions`,
+ *   `availableDisplayModes`.
+ * - No `domain`: Claude needs it only for a card that runs its own OAuth or calls a CORS-allowlisted
+ *   API (claude.com/docs/connectors/building/mcp-apps/getting-started#set-ui-domain-for-claude), and
+ *   a value that differs from the connector URL Claude stored makes the card fail with "Unable to
+ *   reach" (anthropics/claude-ai-mcp#165). The card talks only to Claude, so it is left out.
  */
-import { createHash } from "node:crypto";
 import { RESOURCE_MIME_TYPE, registerAppResource } from "@modelcontextprotocol/ext-apps/server";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { CARD_RESOURCE_URI } from "@/core/contracts";
-import { connectorUrl } from "@/env";
 import { JUNE_UI_PROMPT } from "./generated/openui";
 
 export { type CardContent, draftsToOpenUI } from "./openui-lang";
@@ -21,15 +23,6 @@ export { type OpenUIValidation, parseOpenUI, validateOpenUI } from "./validate";
 /** The OpenUI prompt for our library (generated from ui/src/library.tsx), returned by june_ui_guide. */
 export function uiGuide(): string {
   return JUNE_UI_PROMPT;
-}
-
-/**
- * Claude's sandbox origin for the card: first 32 hex chars of sha256(exact connector URL) +
- * ".claudemcpcontent.com". https://claude.com/docs/connectors/building/mcp-apps/getting-started
- */
-export function claudeSandboxDomain(serverUrl: string): string {
-  const hash = createHash("sha256").update(serverUrl).digest("hex").slice(0, 32);
-  return `${hash}.claudemcpcontent.com`;
 }
 
 /** Claude serves Anthropic Sans for applyHostFonts from here (transparent-theming docs). */
@@ -43,7 +36,6 @@ export function cardToolMeta(): { ui: { resourceUri: string }; "ui/resourceUri":
 
 export interface CardResourceUiMeta {
   csp: { resourceDomains: string[] };
-  domain?: string;
   prefersBorder: boolean;
   permissions: { clipboardWrite: Record<string, never> };
   availableDisplayModes: ("inline" | "fullscreen")[];
@@ -52,29 +44,17 @@ export interface CardResourceUiMeta {
 /**
  * `_meta` of the card resource (listing and resources/read content item).
  * CSP stays minimal: no connectDomains, since all data goes through app.callServerTool; the only
- * resource origin is Claude's font host. `domain` is omitted when the connector URL is unknown
- * (e.g. env not configured in a unit test), which makes Claude fall back to its default origin.
+ * resource origin is Claude's font host.
  */
-export function cardResourceMeta(serverUrl: string | null = safeConnectorUrl()): {
-  ui: CardResourceUiMeta;
-} {
+export function cardResourceMeta(): { ui: CardResourceUiMeta } {
   return {
     ui: {
       csp: { resourceDomains: [HOST_FONT_ORIGIN] },
-      ...(serverUrl ? { domain: claudeSandboxDomain(serverUrl) } : {}),
       prefersBorder: false,
       permissions: { clipboardWrite: {} },
       availableDisplayModes: ["inline", "fullscreen"],
     },
   };
-}
-
-function safeConnectorUrl(): string | null {
-  try {
-    return connectorUrl();
-  } catch {
-    return null;
-  }
 }
 
 /**
