@@ -250,18 +250,11 @@ describe.skipIf(!hasDb)("June accounts on the web", () => {
     expect(row?.xHandle).toBe("mia_posts");
     expect(row?.igHandle).toBeNull();
     expect(row?.monidKeyEnc).toBeNull();
-    expect(row?.onboarding).toEqual({
-      topics: "Home coffee, small-batch roasting",
-      audience: "People who want better coffee at home",
-      goal: "grow",
-      cadence: { x: 7, instagram: 3 },
-      tone: ["warm", "nerdy"],
-      mainPlatform: "both",
-      startingFresh: false,
-    });
+    // Not starting fresh: the questions were hidden, so whatever they posted is not kept.
+    expect(row?.onboarding).toBeNull();
     const account = await loadAccount(id);
     expect(account?.ready).toBe(true);
-    expect(account?.onboarding?.goal).toBe("grow");
+    expect(account?.onboarding?.goal).toBeUndefined();
 
     // Settings: change the answers and the handles.
     const saved = await setupForm(
