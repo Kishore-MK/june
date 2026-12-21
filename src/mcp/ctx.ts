@@ -28,6 +28,8 @@ export interface ToolDeps {
   monidFor(ctx: MonidCtx): MonidClient;
   card: CardFns;
   now(): Date;
+  /** This deployment's web dashboard URL, linked from the card (`<base>/dashboard`). */
+  dashboardUrl(): string;
 }
 
 export interface ToolCtx extends ToolDeps {

@@ -27,6 +27,7 @@ import {
 } from "@/core/contracts";
 import { db } from "@/db/client";
 import { monidFor } from "@/monid";
+import { siteLinks } from "@/site/install";
 import { type CardFns, fail, type ToolCtx, type ToolDeps, type ToolResult } from "./ctx";
 import { MarkOutput, RememberToolInput, UiGuideInput, UiGuideOutput } from "./schemas";
 import { juneMark } from "./tools/mark";
@@ -85,6 +86,7 @@ function resolveDeps(o: RegisterOptions): ToolDeps {
     monidFor: o.monidFor ?? monidFor,
     card: o.card ?? cardFns,
     now: o.now ?? (() => new Date()),
+    dashboardUrl: o.dashboardUrl ?? (() => `${siteLinks().baseUrl}/dashboard`),
   };
 }
 

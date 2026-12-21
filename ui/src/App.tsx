@@ -1,6 +1,7 @@
 /**
  * The June card view: renders the OpenUI program from the june_show result with June's library,
- * wires actions to the host, and shows loading, preview, error and all-clear states.
+ * wires actions to the host, and shows loading, preview, error and all-clear states, plus a quiet
+ * link to the creator's web dashboard under a saved card.
  */
 import type { App } from "@modelcontextprotocol/ext-apps";
 import {
@@ -20,6 +21,7 @@ import {
 } from "react";
 import { draftsToOpenUI, PREVIEW_SUBTITLE, PREVIEW_TITLE } from "@/card/openui-lang";
 import { type CardView, CardViewContext } from "./card-context";
+import { OPEN_DASHBOARD } from "./host-actions";
 import { Collapse, Expand, Sparkle } from "./icons";
 import { juneLibrary } from "./library";
 import { resolveDraft } from "./meta";
@@ -168,6 +170,15 @@ export function JuneCard({ app, store, onAction }: JuneCardProps) {
 
       {allCleared ? <AllClear onAsk={() => ask("Give me 3 new post ideas with June.")} /> : null}
 
+      {showCard && phase === "ready" && meta?.dashboardUrl ? (
+        <DashboardLink
+          url={meta.dashboardUrl}
+          onOpen={() =>
+            void onAction({ type: OPEN_DASHBOARD, params: {}, humanFriendlyMessage: "" })
+          }
+        />
+      ) : null}
+
       {phase === "error" ? (
         <ErrorPanel
           message={state.error}
@@ -236,6 +247,30 @@ export function Skeleton() {
         ))}
       </div>
     </div>
+  );
+}
+
+/**
+ * Card chrome under the OpenUI part. A real link (href, hover URL), but the tap goes through the
+ * host's openLink: a sandboxed MCP App can't navigate on its own.
+ */
+export function DashboardLink({ url, onOpen }: { url: string; onOpen: () => void }) {
+  return (
+    <a
+      className="jn-dash"
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      onClick={(event) => {
+        event.preventDefault();
+        onOpen();
+      }}
+    >
+      See every idea on your dashboard
+      <span className="jn-dash__arrow" aria-hidden>
+        ↗
+      </span>
+    </a>
   );
 }
 

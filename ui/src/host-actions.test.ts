@@ -5,6 +5,7 @@ import {
   createActionHandler,
   type HostBridge,
   modelContextSummary,
+  OPEN_DASHBOARD,
   snippet,
   tweakMessage,
   xIntentUrl,
@@ -39,16 +40,25 @@ const meta: CardMeta = {
   ],
   ruleProposal: { observationKey: "x:ends_with_question", text: "End X posts with a question" },
   creator: { x: "june", instagram: null },
+  dashboardUrl: "https://june.example.com/dashboard",
 };
 
-function setup(opts: { copy?: boolean; openLinkError?: boolean; toolError?: boolean } = {}) {
+function setup(
+  opts: { copy?: boolean; openLinkError?: boolean; toolError?: boolean; meta?: CardMeta } = {},
+) {
+  const cardMeta = opts.meta ?? meta;
   const host = {
     openLink: vi.fn(async () => ({ isError: opts.openLinkError ?? false })),
     callServerTool: vi.fn(async () => ({ isError: opts.toolError ?? false, content: [] })),
     sendMessage: vi.fn(async () => ({})),
     updateModelContext: vi.fn(async () => ({})),
   } satisfies HostBridge;
-  const store = createStore({ ...initialViewState, phase: "ready", meta, code: meta.openui });
+  const store = createStore({
+    ...initialViewState,
+    phase: "ready",
+    meta: cardMeta,
+    code: cardMeta.openui,
+  });
   const copyText = vi.fn(async () => opts.copy ?? true);
   const openWindow = vi.fn();
   const handle = createActionHandler({ host, store, copyText, openWindow, log: () => {} });
@@ -207,6 +217,50 @@ describe("card actions", () => {
       humanFriendlyMessage: "",
     });
     expect(t.host.openLink).toHaveBeenCalledWith({ url: "https://www.instagram.com/" });
+  });
+});
+
+describe("dashboard link", () => {
+  it("opens the server's dashboard URL through the host, never a URL from the event", async () => {
+    const t = setup();
+    await t.event(OPEN_DASHBOARD, { url: "https://evil.example" });
+    expect(t.host.openLink).toHaveBeenCalledTimes(1);
+    expect(t.host.openLink).toHaveBeenCalledWith({ url: "https://june.example.com/dashboard" });
+    expect(t.host.callServerTool).not.toHaveBeenCalled();
+    expect(t.host.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it("falls back to window.open when the host refuses the link", async () => {
+    const t = setup({ openLinkError: true });
+    await t.event(OPEN_DASHBOARD, {});
+    expect(t.openWindow).toHaveBeenCalledWith("https://june.example.com/dashboard");
+  });
+
+  it("does nothing when the card has no (valid) dashboard URL", async () => {
+    const { dashboardUrl: _omit, ...withoutUrl } = meta;
+    const none = setup({ meta: withoutUrl });
+    await none.event(OPEN_DASHBOARD, {});
+    const bad = setup({ meta: { ...meta, dashboardUrl: "javascript:alert(1)" } });
+    await bad.event(OPEN_DASHBOARD, {});
+    expect(none.host.openLink).not.toHaveBeenCalled();
+    expect(bad.host.openLink).not.toHaveBeenCalled();
+    expect(bad.openWindow).not.toHaveBeenCalled();
+  });
+
+  it("reads the dashboard URL from _meta, dropping anything but http(s)", () => {
+    expect(readCardMeta({ _meta: meta })?.dashboardUrl).toBe("https://june.example.com/dashboard");
+    const loose = readCardMeta({
+      _meta: { openui: "root = Stack([])", drafts: [{ bad: true }], dashboardUrl: "javascript:x" },
+    });
+    expect(loose?.dashboardUrl).toBeUndefined();
+    const kept = readCardMeta({
+      _meta: {
+        openui: "x",
+        drafts: [{ bad: true }],
+        dashboardUrl: "http://127.0.0.1:3000/dashboard",
+      },
+    });
+    expect(kept?.dashboardUrl).toBe("http://127.0.0.1:3000/dashboard");
   });
 });
 

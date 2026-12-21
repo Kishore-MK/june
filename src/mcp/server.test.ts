@@ -21,6 +21,7 @@ import {
 import { db } from "@/db/client";
 import { creators } from "@/db/schema";
 import { questionWinsFixture } from "@/learn/__fixtures__/posts";
+import { siteLinks } from "@/site/install";
 import {
   cleanupCreators,
   closeDb,
@@ -279,6 +280,8 @@ describe.skipIf(!hasDb)("round trip through withJuneAuth and Postgres", () => {
     const meta = CardMeta.parse(show._meta);
     expect(meta.drafts.map((d) => d.id)).toEqual(out.draftIds);
     expect(meta.ruleProposal?.observationKey).toBe("x:ends_with_question");
+    // Default wiring: the card links this deployment's dashboard.
+    expect(meta.dashboardUrl).toBe(`${siteLinks().baseUrl}/dashboard`);
     expect(firstText(show)).toContain("Showing 1 draft");
 
     const mark = await client.callTool({

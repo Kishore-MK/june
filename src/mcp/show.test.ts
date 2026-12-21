@@ -9,6 +9,7 @@ import {
   hasDb,
   makeCreator,
   makeCtx,
+  TEST_DASHBOARD_URL,
   testDb,
 } from "./__fixtures__/harness";
 import { RECONNECT, type ToolResult } from "./ctx";
@@ -79,6 +80,7 @@ describe.skipIf(!hasDb)("june_show", () => {
     expect(meta.drafts.map((d) => d.id)).toEqual(out.draftIds);
     expect(meta.drafts.every((d) => d.status === "shown")).toBe(true);
     expect(meta.creator).toEqual({ x: "demo_x", instagram: "demo_ig" });
+    expect(meta.dashboardUrl).toBe(TEST_DASHBOARD_URL);
     expect(card.draftsToOpenUI).toHaveBeenCalledOnce();
     expect(card.draftsToOpenUI.mock.calls[0]?.[0]).not.toHaveProperty("openui");
 
@@ -117,6 +119,25 @@ describe.skipIf(!hasDb)("june_show", () => {
     const ra = success(await juneShow(makeCtx(db, a), { drafts: [DRAFTS[0]] }));
     const rb = success(await juneShow(makeCtx(db, b), { drafts: [DRAFTS[0]] }));
     expect(ra.structuredContent.draftIds[0]).not.toBe(rb.structuredContent.draftIds[0]);
+  });
+
+  it("links the dashboard only when its URL is a valid http(s) URL", async () => {
+    const creator = await makeCreator(db);
+    for (const bad of ["", "not a url", "javascript:alert(1)"]) {
+      const res = success(
+        await juneShow(makeCtx(db, creator, { dashboardUrl: () => bad }), { drafts: DRAFTS }),
+      );
+      expect(CardMeta.parse(res._meta), bad).not.toHaveProperty("dashboardUrl");
+    }
+    const local = success(
+      await juneShow(
+        makeCtx(db, creator, { dashboardUrl: () => "http://127.0.0.1:3000/dashboard" }),
+        {
+          drafts: DRAFTS,
+        },
+      ),
+    );
+    expect(CardMeta.parse(local._meta).dashboardUrl).toBe("http://127.0.0.1:3000/dashboard");
   });
 
   it("uses a valid custom layout", async () => {

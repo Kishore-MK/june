@@ -32,6 +32,7 @@ export function readCardMeta(result: { _meta?: unknown } | null | undefined): Ca
     }),
     ruleProposal: CardMeta.shape.ruleProposal.safeParse(source.ruleProposal).data,
     creator: CardMeta.shape.creator.safeParse(source.creator).data ?? { x: null, instagram: null },
+    dashboardUrl: CardMeta.shape.dashboardUrl.safeParse(source.dashboardUrl).data,
   };
 }
 

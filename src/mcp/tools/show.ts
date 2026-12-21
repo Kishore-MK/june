@@ -5,7 +5,7 @@
 import { createHash } from "node:crypto";
 import { and, eq, inArray, ne } from "drizzle-orm";
 import {
-  type CardMeta,
+  CardMeta,
   type Draft,
   type DraftInput,
   ShowInput,
@@ -147,6 +147,8 @@ export async function juneShow(ctx: ToolCtx, input: unknown): Promise<ToolResult
     usedCustomLayout,
     layoutErrors,
   };
-  const meta: CardMeta = { openui, ...base };
+  // Card chrome, not part of the OpenUI program: a bad or missing URL just hides the link.
+  const dashboardUrl = CardMeta.shape.dashboardUrl.safeParse(ctx.dashboardUrl()).data;
+  const meta: CardMeta = { openui, ...base, ...(dashboardUrl ? { dashboardUrl } : {}) };
   return ok(output, trimText(notes.join(" "), 1000), meta);
 }
