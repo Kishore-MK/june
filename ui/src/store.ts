@@ -4,7 +4,7 @@
  */
 import type { McpUiHostContext } from "@modelcontextprotocol/ext-apps";
 import type { CardMeta } from "@/core/contracts";
-import type { IdeaState, ProfileState, RuleState } from "./card-context";
+import type { IdeaState, PickerUi, ProfileState, RuleState } from "./card-context";
 
 export type Phase = "connecting" | "waiting" | "preview" | "ready" | "cancelled" | "error";
 
@@ -20,6 +20,8 @@ export interface ViewState {
   ideas: Record<string, IdeaState>;
   rules: Record<string, RuleState>;
   profile: ProfileState;
+  /** The format picker (june_show `ask`). */
+  picker: PickerUi;
   error: string | null;
 }
 
@@ -38,6 +40,7 @@ export const initialViewState: ViewState = {
   ideas: {},
   rules: {},
   profile: "idle",
+  picker: { step: "idle" },
   error: null,
 };
 

@@ -18,15 +18,15 @@ root = Stack([header, rule, idea1, idea2])
 header = CardHeader("Hey @maya", "2 posts ready for today")
 rule = RuleProposal("x:ends_with_question", "End X posts with a question")
 idea1 = PostCard("1", "Hot take: the best latte art is the one you drink warm.", "Pour, sip, repeat ☕️ #homecafe", "#homecafe", "Your opinion posts get 2x replies", 8)
-idea2 = PostCard("2", "3 beans I'd buy again", "My 3 forever beans. Save this for your next order.", "evergreen", "Lists get saved a lot on IG", 6)`,
+idea2 = PostCard("2", "3 beans I'd buy again", "Save this for your next order.", "evergreen", "Lists get saved a lot on IG", 6)`,
     `Week plan:
 root = Stack([header, mon, idea1, wed, idea2, cta])
 header = CardHeader("Your week", "2 posts, spaced out")
 mon = Text("Monday", "label")
-idea1 = PostCard("1", "Hot take: the best latte art is the one you drink warm.", "Pour, sip, repeat ☕️", "#homecafe", "Starts the week with a debate", 8)
+idea1 = PostCard("1", "Hot take: drink latte art warm.", "", "#homecafe", "Starts a debate", 8)
 wed = Text("Wednesday", "label")
-idea2 = PostCard("2", "3 beans I'd buy again", "My 3 forever beans.", "evergreen", "Midweek saves", 6)
-cta = Button("Plan the weekend too", @ToAssistant("Plan 2 weekend posts with June"), "secondary")`,
+idea2 = PostCard("2", "3 beans I'd buy again", "", "evergreen", "Midweek saves", 6)
+cta = Button("Plan the weekend too", @ToAssistant("Plan 2 weekend posts with June"))`,
   ],
   additionalRules: [
     'draftId is the idea\'s number as a string: "1", "2" or "3", in the order of `drafts`. June swaps in the saved ids.',

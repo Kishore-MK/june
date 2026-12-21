@@ -50,7 +50,7 @@ function errorText(errors: OpenUIError[]): string {
 
 export function JuneCard({ app, store, onAction }: JuneCardProps) {
   const state = useViewState(store);
-  const { phase, meta, ideas, rules, host, profile } = state;
+  const { phase, meta, ideas, rules, host, profile, picker } = state;
   const [failedCode, setFailedCode] = useState<string | null>(null);
   const reported = useRef("");
 
@@ -70,8 +70,11 @@ export function JuneCard({ app, store, onAction }: JuneCardProps) {
       preview: phase === "preview",
       creator: meta?.creator ?? NO_CREATOR,
       cleared: allCleared,
+      // The "Format · Change" chip and saved frames; none on the picker card itself.
+      format: meta?.ask ? null : (meta?.format ?? null),
+      picker,
     }),
-    [meta, ideas, rules, phase, allCleared, profile],
+    [meta, ideas, rules, phase, allCleared, profile, picker],
   );
 
   const toolProvider = useMemo<McpClientLike>(

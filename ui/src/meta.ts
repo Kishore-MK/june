@@ -3,7 +3,7 @@
  * preview from the tool input. Pure functions, unit-tested in Node.
  */
 import { draftsToOpenUI } from "@/card/openui-lang";
-import { CardMeta, type Draft, ReelPlan } from "@/core/contracts";
+import { CardMeta, type Draft, Format, ImagePlan, ReelPlan, VideoPlan } from "@/core/contracts";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -33,6 +33,8 @@ export function readCardMeta(result: { _meta?: unknown } | null | undefined): Ca
     ruleProposal: CardMeta.shape.ruleProposal.safeParse(source.ruleProposal).data,
     creator: CardMeta.shape.creator.safeParse(source.creator).data ?? { x: null, instagram: null },
     dashboardUrl: CardMeta.shape.dashboardUrl.safeParse(source.dashboardUrl).data,
+    ask: CardMeta.shape.ask.safeParse(source.ask).data,
+    format: CardMeta.shape.format.safeParse(source.format).data,
   };
 }
 
@@ -76,12 +78,14 @@ const asString = (v: unknown) => (typeof v === "string" ? v : "");
 
 /**
  * OpenUI for the streaming preview, from june_show's (possibly partial) input: the model's own
- * `layout` when it sent one, else the default card from the drafts so far. Null when there is
- * nothing to show yet.
+ * `layout` when it sent one, the picker for `ask`, else the default card from the drafts so far.
+ * Null when there is nothing to show yet. A plan shows once it is complete (it parses).
  */
 export function previewOpenUI(args: Record<string, unknown> | undefined): string | null {
   if (!args) return null;
   if (typeof args.layout === "string" && args.layout.trim()) return args.layout;
+  const ask = CardMeta.shape.ask.safeParse(args.ask).data;
+  if (ask) return draftsToOpenUI({ preview: true, drafts: [], ask });
   const drafts = (Array.isArray(args.drafts) ? args.drafts : [])
     .filter(isRecord)
     .map((d, i) => ({
@@ -92,8 +96,11 @@ export function previewOpenUI(args: Record<string, unknown> | undefined): string
       why: asString(d.why),
       score: typeof d.score === "number" ? d.score : 0,
       reel: ReelPlan.safeParse(d.reel).data,
+      format: Format.safeParse(d.format).data,
+      video: VideoPlan.safeParse(d.video).data,
+      image: ImagePlan.safeParse(d.image).data,
     }))
-    .filter((d) => d.xText || d.igCaption || d.reel);
+    .filter((d) => d.xText || d.igCaption || d.reel || d.video || d.image);
   if (!drafts.length) return null;
   const rule = isRecord(args.ruleProposal) ? args.ruleProposal : null;
   return draftsToOpenUI({

@@ -2,18 +2,22 @@ import { Renderer } from "@openuidev/react-lang";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { draftsToOpenUI } from "@/card/openui-lang";
+import type { Draft, ImagePlan, MediaItem, VideoPlan } from "@/core/contracts";
 import { type CardView, CardViewContext, idleCardView } from "./card-context";
 import {
   actionPlan,
   groupPostCards,
+  ImagePlanView,
   isEvergreen,
   juneLibrary,
+  MakeActions,
   ProfileEditor,
   ProfileView,
   plain,
   ReelActions,
   ReelPlanView,
   scoreTone,
+  VideoPlanView,
   vibe,
   XPostPreview,
 } from "./library";
@@ -47,6 +51,7 @@ describe("June component library", () => {
     expect(Object.keys(juneLibrary.components)).toEqual([
       "Stack",
       "CardHeader",
+      "FormatPicker",
       "ProfileCard",
       "RuleProposal",
       "PostCard",
@@ -344,6 +349,269 @@ describe("Reels and the exact X preview", () => {
     // X tab first: the post preview with Post on X.
     expect(html).toContain("This is exactly what will be posted");
     expect(html).toMatch(/Post on <svg/);
+  });
+});
+
+describe("Formats: picker, plans, frames and Make (plans/13)", () => {
+  const DEMO: VideoPlan = {
+    hook: { say: "I tried to break my own support agent.", onScreen: "Trying to break my agent" },
+    seconds: 78,
+    beats: [
+      {
+        at: 0,
+        say: "I tried to break my own agent.",
+        show: "My face, then the chat",
+        source: "film",
+      },
+      { at: 3, say: "Attempt one: it never arrived.", show: "Screen: the chat", source: "screen" },
+      {
+        at: 18,
+        show: "A parcel on a doorstep",
+        source: "ai",
+        prompt: "A cardboard parcel on a doorstep at dusk, slow push-in, soft light",
+      },
+      { at: 72, show: "Comment “agent” for the prompt", source: "graphic" },
+    ],
+    ending: "A good agent knows when to say no.",
+    references: [
+      {
+        title: "I tried to return a kettle to 5 AI agents",
+        url: "https://www.youtube.com/watch?v=k1",
+        why: "Same break-it arc, 1.2M views",
+      },
+    ],
+  };
+  const CAROUSEL: ImagePlan = {
+    takeaway: "Your grinder matters more than your machine.",
+    slides: [
+      { headline: "Grinder first", visual: "Two cups side by side", source: "ai", prompt: "p1" },
+      {
+        headline: "Why it matters",
+        visual: "Particle sizes, labelled",
+        source: "ai",
+        prompt: "p2",
+      },
+      { headline: "My numbers", visual: "My own shot log", source: "screenshot" },
+    ],
+  };
+  const both = { x: "maya", instagram: "maya.ig" };
+  const draftWith = (extra: Partial<Draft>): Draft => ({
+    id: ID,
+    trend: "evergreen",
+    why: "w",
+    score: 8,
+    status: "shown",
+    ...extra,
+  });
+  const card = (view: CardView, d: Draft) =>
+    render({ ...view, draft: () => d }, draftsToOpenUI({ drafts: [d], creator: view.creator }));
+  const picker = (creator: CardView["creator"]) =>
+    render(
+      { ...idleCardView, creator },
+      draftsToOpenUI({
+        drafts: [],
+        creator,
+        ask: { suggested: "podcast_clip", why: "Your talk with Sam is trending this week" },
+      }),
+    );
+
+  it("FormatPicker lists only formats the creator can post: no Text post without X", () => {
+    const igOnly = picker({ x: null, instagram: "maya.ig" });
+    expect(igOnly).toContain("What do you want to make today?");
+    for (const label of [
+      "Demo video",
+      "Podcast clip",
+      "Talking video",
+      "AI video",
+      "Diagram",
+      "Carousel",
+    ])
+      expect(igOnly).toContain(`>${label}<`);
+    expect(igOnly).not.toContain("Text post");
+    const withX = picker({ x: "maya", instagram: null });
+    expect(withX).toMatch(/>Text post<[\s\S]*?>X only</);
+    expect(igOnly).not.toMatch(/\p{Extended_Pictographic}/u);
+  });
+
+  it("FormatPicker marks June's pick and shows its why", () => {
+    const html = picker(both);
+    // June's pick comes first, marked, with Claude's one-line reason.
+    expect(html.indexOf(">Podcast clip<")).toBeLessThan(html.indexOf(">Demo video<"));
+    expect(html).toMatch(
+      /class="jn-pick is-suggested"[^>]*>[\s\S]*?>Podcast clip<[\s\S]*?June&#x27;s pick[\s\S]*?Your talk with Sam is trending this week/,
+    );
+    expect(html.match(/is-suggested/g)).toHaveLength(1);
+    expect(html).toContain("16:9 · 20–90 s");
+  });
+
+  it("video plan shows the hook, beats as m:ss with SAY/SHOW and source tags SCREEN/FILM/AI/CARD", () => {
+    const html = renderToStaticMarkup(
+      <VideoPlanView
+        format="demo_video"
+        plan={DEMO}
+        frame={{ aspect: "16:9", resolution: "720p" }}
+      />,
+    );
+    expect(html).toContain("Demo video · 16:9 · 78 s");
+    expect(html).toContain("I tried to break my own support agent.");
+    expect(html).toContain("Trying to break my agent");
+    expect(html).toMatch(/0:00<[\s\S]*?0:03<[\s\S]*?0:18<[\s\S]*?1:12</);
+    expect(html).toMatch(/>SAY<\/span>[^<]*Attempt one: it never arrived\./);
+    expect(html).toMatch(/>SHOW<\/span>[^<]*Screen: the chat/);
+    for (const tag of ["FILM", "SCREEN", "AI", "CARD"])
+      expect(html).toContain(`<span class="jn-tag">${tag}</span>`);
+    expect(html).toContain("A cardboard parcel on a doorstep");
+    expect(html).toContain("A good agent knows when to say no.");
+    expect(html).toContain('href="https://www.youtube.com/watch?v=k1"');
+    expect(html.replace(/↗/g, "")).not.toMatch(/\p{Extended_Pictographic}/u);
+  });
+
+  it("frame chips show the X and Instagram frames", () => {
+    const html = card(
+      { ...idleCardView, creator: both },
+      draftWith({ format: "demo_video", xText: "x", igCaption: "c", video: DEMO }),
+    );
+    expect(html).toMatch(/aria-label="X frame"[\s\S]*?16:9 · 720p/);
+    expect(html).toMatch(/aria-label="Instagram frame"[\s\S]*?9:16 · 720p/);
+    expect(html.match(/June&#x27;s pick/g)?.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('Make button reads "Make for X · 16:9"', () => {
+    const html = card(
+      { ...idleCardView, creator: { x: "maya", instagram: null } },
+      draftWith({ format: "demo_video", xText: "x", video: DEMO }),
+    );
+    expect(html).toMatch(/jn-btn--primary[^"]*"[^>]*>Make for X · 16:9</);
+    expect(html).toContain("1 AI shot");
+    // One black element per idea: Post on X steps back to an outline pill.
+    expect(html).toMatch(/jn-btn--soft[^"]*"[^>]*>Post on/);
+    expect(html.match(/jn-btn--primary/g)).toHaveLength(1);
+    // Everything filmed: nothing for Higgsfield, and Post on X is the action.
+    const filmed = card(
+      { ...idleCardView, creator: { x: "maya", instagram: null } },
+      draftWith({
+        format: "demo_video",
+        xText: "x",
+        video: { ...DEMO, beats: DEMO.beats.filter((b) => b.source !== "ai") },
+      }),
+    );
+    expect(filmed).not.toContain("Make for X");
+    expect(filmed).toContain("Everything here is filmed or recorded by you.");
+    expect(filmed).toMatch(/jn-btn--primary[^"]*"[^>]*>Post on/);
+  });
+
+  it("Make shows the cost, then making, per platform", () => {
+    const base = {
+      fire: () => {},
+      draftId: ID,
+      platform: "instagram" as const,
+      frame: { aspect: "9:16" as const, resolution: "720p" as const },
+      kind: "video" as const,
+      count: 2,
+      media: [],
+      disabled: false,
+    };
+    const cost = renderToStaticMarkup(
+      <MakeActions {...base} state={{ step: "confirm", credits: 45, count: 2 }} />,
+    );
+    expect(cost).toContain("Make 2 shots · about 45 credits");
+    expect(cost).toMatch(/jn-btn--primary[^"]*"[^>]*>Make it</);
+    const making = renderToStaticMarkup(<MakeActions {...base} state={{ step: "making" }} />);
+    expect(making).toContain("Making 2 shots");
+    const images = renderToStaticMarkup(
+      <MakeActions
+        {...base}
+        kind="image"
+        count={3}
+        state={{ step: "confirm", credits: 6, count: 3 }}
+      />,
+    );
+    expect(images).toContain("Make 3 images · about 6 credits");
+    const connect = renderToStaticMarkup(
+      <MakeActions {...base} state={{ step: "connect", url: null }} />,
+    );
+    expect(connect).toMatch(/>Connect Higgsfield/);
+  });
+
+  it("an image plan shows the takeaway and numbered slides", () => {
+    const html = renderToStaticMarkup(
+      <ImagePlanView
+        format="carousel"
+        plan={CAROUSEL}
+        frame={{ aspect: "4:5", resolution: "2k" }}
+        media={[]}
+      />,
+    );
+    expect(html).toContain("Carousel · 4:5 · 3 slides");
+    expect(html).toContain("Your grinder matters more than your machine.");
+    expect(html).toMatch(
+      />1<[\s\S]*?Grinder first[\s\S]*?>2<[\s\S]*?Why it matters[\s\S]*?>3<[\s\S]*?My numbers/,
+    );
+    expect(html).toContain('<span class="jn-tag">AI</span>');
+    expect(html).toContain('<span class="jn-tag">SCREENSHOT</span>');
+  });
+
+  it("made images render as thumbnails", () => {
+    const media: MediaItem[] = [
+      { kind: "image", url: "https://cdn.higgsfield.ai/s1.png", platform: "instagram", index: 0 },
+      { kind: "image", url: "https://cdn.higgsfield.ai/s2.png", platform: "instagram", index: 1 },
+      { kind: "image", url: "https://cdn.higgsfield.ai/x1.png", platform: "x", index: 0 },
+    ];
+    const html = renderToStaticMarkup(
+      <ImagePlanView
+        format="carousel"
+        plan={CAROUSEL}
+        frame={{ aspect: "4:5", resolution: "2k" }}
+        media={media.filter((m) => m.platform === "instagram")}
+      />,
+    );
+    expect(html.match(/<img /g)).toHaveLength(2);
+    expect(html).toMatch(
+      /<img[^>]*src="https:\/\/cdn\.higgsfield\.ai\/s1\.png"[^>]*alt="Slide 1: Grinder first"/,
+    );
+    expect(html).not.toContain("x1.png");
+    expect(html).toContain("aspect-ratio:4 / 5");
+  });
+
+  it('a default shows the "Demo video · Change" chip', () => {
+    const format = {
+      default: "demo_video" as const,
+      ask: false,
+      current: null,
+      picks: [],
+      offerDefault: false,
+      frames: {},
+    };
+    const html = render(
+      { ...idleCardView, format },
+      draftsToOpenUI({ drafts: [draftWith({ xText: "x" })], creator: both }),
+    );
+    expect(html).toMatch(
+      /<button[^>]*class="jn-fmt"[^>]*>Demo video · <span[^>]*>Change<\/span><\/button>/,
+    );
+    expect(render(idleCardView)).not.toContain("jn-fmt");
+  });
+
+  it("Instagram note shows for a demo", () => {
+    const html = card(
+      { ...idleCardView, creator: both },
+      draftWith({ format: "demo_video", xText: "x", igCaption: "c", video: DEMO }),
+    );
+    expect(html).toContain("Recut to 9:16 for Reels: screen on top, your face or captions below.");
+  });
+
+  it("an old Reel draft without a format still renders as before", () => {
+    const html = card(
+      { ...idleCardView, creator: { x: null, instagram: "maya.ig" } },
+      draftWith({
+        format: "ai_video",
+        igCaption: "c",
+        reel: { hook: "Old hook", caption: "c", shots: [{ prompt: "p", seconds: 4 }] },
+      }),
+    );
+    expect(html).toContain("Old hook");
+    expect(html).toContain("Make this Reel");
+    expect(html).not.toContain("jn-frames");
   });
 });
 

@@ -3,8 +3,8 @@
  * a sandbox proxy iframe on another origin (127.0.0.1 vs localhost) with a CSP header, the card
  * HTML written into an inner iframe, and an AppBridge over postMessage. Then it sends tool-input
  * and tool-result, answers june_mark / june_remember / june_make_reel / june_reel_status /
- * june_profile_save, and logs
- * every request the card makes.
+ * june_profile_save / june_format / june_make / june_make_status, and logs every request the card
+ * makes.
  *
  * Query params: theme=light|dark, w=<px>, scenario=rule|norule|long|loading|waiting|error|reel|reeldone,
  * vars=claude|none (send host style variables or not), mobile=1 (platform mobile + touch).
@@ -19,7 +19,7 @@ import {
   type McpUiStyles,
   PostMessageTransport,
 } from "@modelcontextprotocol/ext-apps/app-bridge";
-import { type Scenario, showInput, showResult } from "./fixtures";
+import { formatState, type Scenario, showInput, showResult } from "./fixtures";
 
 const q = new URLSearchParams(location.search);
 const theme = q.get("theme") === "dark" ? "dark" : "light";
@@ -28,8 +28,15 @@ const scenario = (q.get("scenario") ?? "rule") as Scenario;
 const sendVars = q.get("vars") !== "none";
 const mobile = q.get("mobile") === "1";
 
-// What the card's resource declares (src/card/index.ts cardResourceMeta).
-const csp: McpUiResourceCsp = { resourceDomains: ["https://assets.claude.ai"] };
+// What the card's resource declares (src/card/index.ts cardResourceMeta). Made images need
+// Higgsfield's media host too (HIGGSFIELD_MEDIA_DOMAINS, src/reels/higgsfield.ts; the lead checks
+// the live domain), so only that scenario adds it.
+const csp: McpUiResourceCsp = {
+  resourceDomains: [
+    "https://assets.claude.ai",
+    ...(scenario === "madeimages" ? ["https://cdn.higgsfield.ai"] : []),
+  ],
+};
 const permissions: McpUiResourcePermissions = { clipboardWrite: {} };
 
 /** Claude-like tokens (the card's own fallbacks mirror Claude's palette), as light-dark() pairs. */
@@ -222,6 +229,35 @@ bridge.oncalltool = async (params) => {
         state: estimate ? "estimate" : "running",
         credits: estimate ? 12 : null,
         seconds: 9,
+        clips: 2,
+      },
+    };
+  }
+  // Formats: a pick returns the new state (pickeroffer: the last two picks match, so offer).
+  if (params.name === "june_format") {
+    const args = (params.arguments ?? {}) as { pick?: string };
+    const state = formatState(scenario);
+    return {
+      content: [{ type: "text", text: "Saved." }],
+      structuredContent: { ...state, ask: false, current: args.pick ?? null },
+    };
+  }
+  if (params.name === "june_make" || params.name === "june_make_status") {
+    const args = (params.arguments ?? {}) as {
+      draftId?: string;
+      platform?: string;
+      confirm?: boolean;
+    };
+    const estimate = params.name === "june_make" && args.confirm === false;
+    return {
+      content: [{ type: "text", text: estimate ? "About 45 Higgsfield credits." : "Making it." }],
+      structuredContent: {
+        draftId: args.draftId,
+        platform: args.platform ?? "x",
+        kind: "video",
+        state: estimate ? "estimate" : "running",
+        credits: estimate ? 45 : null,
+        seconds: 8,
         clips: 2,
       },
     };

@@ -21,6 +21,7 @@ Options:
 | ----------------------------------- | -------------------------------------------------------------------------------------- |
 | `OUT=/some/dir tests/visual/run.sh` | Writes the screenshots somewhere else                                                  |
 | `ONLY=dark-390 tests/visual/run.sh` | Saves only the shots whose name contains `dark-390` (all checks still run)             |
+| `FLOWS=formats tests/visual/run.sh` | Runs only these flows: `interactions`, `reel`, `profile`, `formats`, `stills`          |
 | `tests/visual/run.sh serve`         | Builds, then serves the harness on <http://localhost:8080> for clicking around by hand |
 
 The command exits non-zero when a check fails, and prints each failed check.

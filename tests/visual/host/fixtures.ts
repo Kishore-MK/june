@@ -4,7 +4,15 @@
  * server uses, so the harness renders exactly what Claude would get.
  */
 import { draftsToOpenUI } from "@/card/openui-lang";
-import type { CardMeta, DraftInput, ProfileDraft, ReelPlan, ShowInput } from "@/core/contracts";
+import type {
+  CardMeta,
+  DraftInput,
+  FormatState,
+  MediaItem,
+  ProfileDraft,
+  ReelPlan,
+  ShowInput,
+} from "@/core/contracts";
 
 export type Scenario =
   | "rule"
@@ -16,7 +24,14 @@ export type Scenario =
   | "reel"
   | "reeldone"
   | "profile"
-  | "xonly";
+  | "xonly"
+  | "picker"
+  | "pickeroffer"
+  | "demox"
+  | "podcastboth"
+  | "diagram"
+  | "carousel"
+  | "madeimages";
 
 const creator = { x: "mayabrews", instagram: "maya.brews" };
 
@@ -136,8 +151,317 @@ export const profileDraft: ProfileDraft = {
   },
 };
 
+// ---------- Content formats (plans/13) ----------
+// Plans follow plans/research/content-formats.md: the hook is said by 3 s with about 7 words on
+// screen, the product is on screen within 8 s, a new shot every 3-5 s, AI only for stylized
+// B-roll, and the video ends on one call to action.
+
+const founder = { x: "kaibuilds", instagram: "kai.builds" };
+
+/** A screen demo for X (16:9), modelled on a research reference (the spec's sketch). */
+export const demoDraft: DraftInput = {
+  format: "demo_video",
+  xText:
+    "I spent an hour trying to break my own support agent. It held the line 4 times out of 5. Attempt 3 is the one that scared me.",
+  trend: "AI agents in support",
+  why: "Your 'I tried to break it' posts get 3x your usual replies on X.",
+  score: 9,
+  video: {
+    hook: { say: "I tried to break my own support agent.", onScreen: "Can I break my own agent?" },
+    frames: { x: { aspect: "16:9", resolution: "720p" } },
+    seconds: 78,
+    beats: [
+      {
+        at: 0,
+        say: "I tried to break my own support agent.",
+        show: "Me at my desk, laptop open, talking to camera",
+        source: "film",
+      },
+      {
+        at: 3,
+        say: "Attempt one: the package never arrived.",
+        show: "Chat window: I type the complaint",
+        source: "screen",
+        onScreen: "Attempt 1: missing parcel",
+      },
+      {
+        at: 11,
+        say: "It asks for the order number and checks tracking first.",
+        show: "The agent's reply streams in; zoom on the tracking lookup",
+        source: "screen",
+      },
+      {
+        at: 18,
+        show: "A parcel on a doorstep at dusk",
+        source: "ai",
+        prompt:
+          "Stylized cardboard parcel on an empty doorstep at dusk, soft rim light, slow push-in, shallow depth of field, no people, no text",
+      },
+      {
+        at: 22,
+        say: "Attempt two: I get angry. All caps.",
+        show: "I type in all caps; the agent stays calm",
+        source: "screen",
+        onScreen: "Attempt 2: all caps",
+      },
+      {
+        at: 38,
+        say: "Attempt three: I said I was the CEO and needed a refund now.",
+        show: "The agent asks for verification instead of refunding",
+        source: "screen",
+        onScreen: "Attempt 3: fake CEO",
+      },
+      {
+        at: 52,
+        show: "A paper cheque dissolving into confetti",
+        source: "ai",
+        prompt:
+          "Stylized paper cheque dissolving into confetti in slow motion against a plain dark background, studio light, no hands, no text",
+      },
+      {
+        at: 56,
+        say: "Four out of five times it held the line.",
+        show: "My scorecard: 4 of 5 refused correctly",
+        source: "screen",
+      },
+      { at: 70, show: "End card: comment “agent” for the prompt", source: "graphic" },
+    ],
+    ending: "A good agent knows when to say no. Comment “agent” and I'll send you the prompt.",
+    audio: "No music under the voiceover; a soft click on each cut",
+    references: [
+      {
+        title: "I tried to return a kettle to 5 AI agents",
+        url: "https://www.youtube.com/watch?v=Qy3pX2rT0kE",
+        why: "Same break-it arc, 1.2M views",
+      },
+    ],
+  },
+};
+
+/** A podcast clip for X (16:9, both faces) and Instagram (9:16, speakers stacked). */
+export const podcastDraft: DraftInput = {
+  format: "podcast_clip",
+  xText:
+    "My roaster friend Dev said the quiet part out loud: most 'fresh' supermarket beans were roasted months ago. 48 seconds from our chat.",
+  igCaption:
+    "Dev roasts 40 kg a week, and he says most 'fresh' beans aren't.\n\nCheck the roast date, not the best-before.\n\nFull episode in my bio.\n\n#homecafe #coffeebeans #specialtycoffee",
+  trend: "#coffeetok roast dates",
+  why: "Guest reveals are trending in coffee this week, and your episode with Dev is unposted.",
+  score: 8,
+  video: {
+    hook: {
+      say: "Most 'fresh' beans on the shelf are already stale.",
+      onScreen: "Your 'fresh' beans aren't",
+    },
+    frames: {
+      x: { aspect: "16:9", resolution: "720p" },
+      instagram: { aspect: "9:16", resolution: "720p" },
+    },
+    seconds: 48,
+    beats: [
+      {
+        at: 0,
+        say: "Most 'fresh' beans on the shelf are already stale.",
+        show: "Two-shot: Dev and me at the table, both mics in frame",
+        source: "film",
+      },
+      {
+        at: 4,
+        say: "That date is a best-before, not a roast date.",
+        show: "Close on Dev holding a supermarket bag",
+        source: "film",
+        onScreen: "Best-before is not a roast date",
+      },
+      {
+        at: 12,
+        show: "Beans slowly turning dull",
+        source: "ai",
+        prompt:
+          "Stylized macro time-lapse of glossy roasted coffee beans slowly turning dull and grey on a dark surface, soft top light, no text, no people",
+      },
+      {
+        at: 17,
+        say: "Beans peak four to fourteen days after roasting.",
+        show: "Close on Dev",
+        source: "film",
+        onScreen: "Best: day 4 to 14",
+      },
+      { at: 26, say: "So what do I buy?", show: "Close on me, laughing", source: "film" },
+      {
+        at: 30,
+        say: "Anything roasted in the last two weeks.",
+        show: "Two-shot",
+        source: "film",
+      },
+      { at: 42, show: "End card: full episode, link in bio", source: "graphic" },
+    ],
+    ending: "Check the roast date, not the best-before. Full episode in my bio.",
+    references: [
+      {
+        title: "The coffee lie nobody talks about",
+        url: "https://www.instagram.com/reel/C3rT8xLpQ2a",
+        why: "Guest reveal clip, 880K views",
+      },
+    ],
+  },
+};
+
+/** A diagram: one idea per image, the takeaway first, at most 9 nodes. */
+export const diagramDraft: DraftInput = {
+  format: "diagram",
+  xText:
+    "How my support agent decides whether to refund you, in one picture. The middle box is where most agents get it wrong.",
+  igCaption:
+    "How my support agent decides on a refund.\n\nSave it for when you build your own.\n\n#aiagents #buildinpublic #customersupport",
+  trend: "evergreen",
+  why: "Your diagrams get saved 2x more than your text posts.",
+  score: 7,
+  image: {
+    takeaway: "The agent never refunds before it checks the order and the policy.",
+    frames: {
+      x: { aspect: "16:9", resolution: "2k" },
+      instagram: { aspect: "4:5", resolution: "2k" },
+    },
+    slides: [
+      {
+        headline: "How my agent decides on a refund",
+        visual:
+          "Left-to-right flow: request, check order, check policy, then refund or a human. 5 nodes, labelled arrows, the accent on 'check policy'",
+        source: "ai",
+        prompt:
+          "Clean flat diagram on white: five rounded boxes left to right labelled 'Request', 'Check order', 'Check policy', 'Refund', 'Hand to a human', thin black labelled arrows, one accent colour on 'Check policy', legible sans-serif text",
+      },
+      {
+        headline: "The policy check, from my real logs",
+        visual: "My dashboard: 212 refund requests this month, 31 handed to a human",
+        source: "screenshot",
+      },
+    ],
+  },
+};
+
+/** A carousel: slide 2 is a second hook, the last asks people to send it on. */
+export const carouselDraft: DraftInput = {
+  format: "carousel",
+  xText: "3 grinder mistakes that ruin good beans. Number 3 is the one I made for a year.",
+  igCaption:
+    "3 grinder mistakes that ruin good beans.\n\nSend this to the friend who just bought a machine.\n\n#homecafe #espresso #coffeegear",
+  trend: "evergreen",
+  why: "Gear advice is your most-saved post type on Instagram.",
+  score: 8,
+  image: {
+    takeaway: "Your grinder ruins good beans in three avoidable ways.",
+    frames: {
+      x: { aspect: "4:5", resolution: "2k" },
+      instagram: { aspect: "4:5", resolution: "2k" },
+    },
+    slides: [
+      {
+        headline: "3 grinder mistakes ruining your coffee",
+        visual: "Big type on cream, a hand grinder drawn in one accent colour",
+        source: "ai",
+        prompt:
+          "Minimal carousel cover, cream background, large bold black sans-serif text '3 grinder mistakes ruining your coffee', small line drawing of a hand grinder in terracotta",
+      },
+      {
+        headline: "Number 3 cost me a year",
+        visual: "A calendar with twelve months crossed out",
+        source: "ai",
+        prompt:
+          "Minimal flat illustration of a wall calendar with all twelve months crossed out in black marker, cream background, text 'Number 3 cost me a year'",
+      },
+      {
+        headline: "1. Grinding the night before",
+        visual: "Two piles of grounds: 'last night' looks flat, 'just now' looks fluffy",
+        source: "ai",
+        prompt:
+          "Side-by-side flat illustration of two piles of coffee grounds labelled 'last night' and 'just now', cream background, legible labels",
+      },
+      {
+        headline: "2. Never cleaning the burrs",
+        visual: "My own photo of coffee oil on the burrs",
+        source: "screenshot",
+      },
+      {
+        headline: "3. One setting for every bean",
+        visual: "Three bean bags with arrows into one dial, crossed out",
+        source: "ai",
+        prompt:
+          "Flat diagram: three coffee bags with arrows pointing to a single grinder dial, the dial crossed out, cream background, labels 'light', 'medium', 'dark'",
+      },
+      {
+        headline: "Send this to a friend with a new machine",
+        visual: "Closing slide: an arrow pointing to the share icon",
+        source: "ai",
+        prompt:
+          "Minimal closing slide, cream background, bold black text 'Send this to a friend with a new machine', a hand-drawn arrow pointing to a paper-plane share icon",
+      },
+    ],
+  },
+};
+
+/** Images June made on Higgsfield for the Instagram carousel (the harness serves them). */
+export const madeImages: MediaItem[] = [0, 1, 2, 4, 5].map((index) => ({
+  kind: "image",
+  url: `https://cdn.higgsfield.ai/harness/slide-${index + 1}.svg`,
+  platform: "instagram",
+  index,
+}));
+
+/** june_today's format state for each picker scenario. */
+export function formatState(scenario: Scenario): FormatState {
+  const offer = scenario === "pickeroffer";
+  return {
+    default: null,
+    ask: true,
+    current: null,
+    picks: offer ? ["demo_video", "demo_video"] : ["carousel"],
+    offerDefault: offer,
+    frames: {},
+  };
+}
+
+const { xText: _x, ...igCarousel } = carouselDraft;
+
+const FORMAT_SCENARIOS: Partial<
+  Record<Scenario, { drafts: DraftInput[]; creator: CardMeta["creator"] }>
+> = {
+  demox: { drafts: [demoDraft], creator: { x: "kaibuilds", instagram: null } },
+  podcastboth: { drafts: [podcastDraft], creator },
+  diagram: { drafts: [diagramDraft], creator: founder },
+  carousel: { drafts: [carouselDraft], creator },
+  madeimages: {
+    drafts: [igCarousel],
+    creator: { x: null, instagram: "maya.brews" },
+  },
+};
+
+function creatorFor(scenario: Scenario): CardMeta["creator"] {
+  if (scenario === "pickeroffer") return { x: "kaibuilds", instagram: null };
+  if (scenario === "xonly") return { ...creator, instagram: null };
+  return FORMAT_SCENARIOS[scenario]?.creator ?? creator;
+}
+
 export function showInput(scenario: Scenario): ShowInput {
   if (scenario === "profile") return { profile: profileDraft };
+  if (scenario === "picker") {
+    return {
+      ask: {
+        suggested: "talking_video",
+        why: "Your 'failed attempts' Reels get 4x your usual saves",
+      },
+    };
+  }
+  if (scenario === "pickeroffer") {
+    return {
+      ask: {
+        suggested: "demo_video",
+        why: "Your agent refusing a refund got 3x replies yesterday",
+      },
+    };
+  }
+  const formats = FORMAT_SCENARIOS[scenario];
+  if (formats) return { drafts: formats.drafts };
   const reel = scenario === "reel" || scenario === "reeldone";
   const list = scenario === "long" ? longDrafts : reel ? reelDrafts : drafts;
   if (scenario === "xonly") {
@@ -157,12 +481,14 @@ export function cardMeta(scenario: Scenario): CardMeta {
     id: ids[i] ?? crypto.randomUUID(),
     status: "shown" as const,
     ...(scenario === "reeldone" && i === 0 ? { videoUrl: REEL_VIDEO_URL } : {}),
+    ...(scenario === "madeimages" && i === 0 ? { media: madeImages } : {}),
   }));
   const meta = {
     drafts: withIds,
     ruleProposal: input.ruleProposal,
-    creator: scenario === "xonly" ? { ...creator, instagram: null } : creator,
+    creator: creatorFor(scenario),
     ...(input.profile ? { profile: input.profile } : {}),
+    ...(input.ask ? { ask: input.ask, format: formatState(scenario) } : {}),
   };
   return { ...meta, openui: draftsToOpenUI(meta) };
 }

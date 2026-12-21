@@ -1,21 +1,37 @@
 /**
  * What each OpenUI action does in the host. The Renderer's onAction calls handleAction(event):
- * custom June actions (PostOnX, CopyForIG, MakeReel, WatchReel, Tweak, KillIdea, AnswerRule), the card chrome's
- * OpenDashboard, and the built-in continue_conversation / open_url events. Pure over injected
- * deps, so it is unit-tested in Node.
+ * custom June actions (PostOnX, CopyForIG, MakeReel, WatchReel, Tweak, KillIdea, AnswerRule), the
+ * card's own format steps (PickFormat, AnswerDefault, ChangeFormat, SetFrame, MakeMedia,
+ * ConfirmMake, CancelMake, OpenMedia), the card chrome's OpenDashboard, and the built-in
+ * continue_conversation / open_url events. Pure over injected deps, so it is unit-tested in Node.
  */
 import type { ActionEvent } from "@openuidev/lang-core";
 import {
   CardMeta,
+  Format,
+  FormatInput,
+  FormatState,
+  ImageFrame,
   MarkInput,
+  MediaItem,
+  Platform,
   ProfileDraft,
   RememberInput,
   TOOL_NAMES,
+  VideoFrame,
   VideoUrl,
 } from "@/core/contracts";
-import { REEL_TOOL_NAMES, ReelJobOutput as ReelJob, type ReelJobOutput } from "@/reels/schemas";
+import { FORMAT_INFO } from "@/formats/catalog";
+import {
+  MAKE_TOOL_NAMES,
+  MakeJobOutput as MakeJob,
+  type MakeJobOutput,
+  REEL_TOOL_NAMES,
+  ReelJobOutput as ReelJob,
+  type ReelJobOutput,
+} from "@/reels/schemas";
 import type { TweakHow } from "./actions";
-import type { IdeaState, ReelUi } from "./card-context";
+import type { IdeaState, MakeUi, PickerUi, ReelUi } from "./card-context";
 import { resolveDraft, resultText } from "./meta";
 import { patchIdea, patchRule, type Store, type ViewState } from "./store";
 
@@ -95,13 +111,38 @@ export function snippet(text: string, max = 120): string {
   return clean.length > max ? `${clean.slice(0, max - 1).trimEnd()}…` : clean;
 }
 
-/** The words that name an idea in a message: its X post, else its Reel's hook, else its caption. */
+/**
+ * The words that name an idea in a message: its X post, else its video's hook or image's takeaway,
+ * else its Reel's hook, else its caption.
+ */
 export function ideaText(d: {
   xText?: string | undefined;
   igCaption?: string | undefined;
   reel?: { hook: string } | undefined;
+  video?: { hook: { say: string } } | undefined;
+  image?: { takeaway: string } | undefined;
 }): string {
-  return d.xText || d.reel?.hook || d.igCaption || "";
+  return d.xText || d.video?.hook.say || d.image?.takeaway || d.reel?.hook || d.igCaption || "";
+}
+
+/** A format as words in a sentence: "demo video", "AI video" (keeps its capitals). */
+export function formatWords(format: Format): string {
+  const label = FORMAT_INFO[format].label;
+  return /^[A-Z]{2}/.test(label) ? label : label.toLowerCase();
+}
+
+/** The chat message a picker tap sends as the creator, e.g. "Let's make a podcast clip." */
+export function pickMessage(format: Format): string {
+  const words = formatWords(format);
+  return `Let's make ${/^[aeiou]/i.test(words) ? "an" : "a"} ${words}.`;
+}
+
+/** What the "Demo video · Change" chip sends: Claude shows the picker again. */
+export const CHANGE_FORMAT_MESSAGE = "Let's pick a different format.";
+
+/** "16:9 · 720p": a frame as the card shows it. */
+export function frameLabel(frame: { aspect: string; resolution: string }): string {
+  return `${frame.aspect} · ${frame.resolution}`;
 }
 
 export function tweakMessage(number: number | null, how: TweakHow, xText: string): string {
@@ -124,7 +165,20 @@ const REEL_WORDS: Partial<Record<ReelUi["step"], string>> = {
   connect: "needs to connect Higgsfield in the June dashboard",
 };
 
-const IDEA_WORDS: [Exclude<keyof IdeaState, "reel" | "tweaked">, string][] = [
+const MAKE_WORDS: Partial<Record<MakeUi["step"], string>> = {
+  making: "June is making its AI parts on Higgsfield",
+  slow: "June is making its AI parts on Higgsfield",
+  done: "its AI parts are made",
+  failed: "making its AI parts failed",
+  connect: "needs to connect Higgsfield in the June dashboard",
+};
+
+const PLATFORM_NAME: Record<Platform, string> = { x: "X", instagram: "Instagram" };
+
+const IDEA_WORDS: [
+  Exclude<keyof IdeaState, "reel" | "tweaked" | "frames" | "frameError" | "make">,
+  string,
+][] = [
   ["opened", "opened in X"],
   ["copied", "caption copied for Instagram"],
   ["killed", "removed (creator passed on it)"],
@@ -144,6 +198,13 @@ export function modelContextSummary(state: ViewState): string | null {
     if (s.tweaked) did.push(`asked for a ${s.tweaked} version`);
     const reel = s.reel ? REEL_WORDS[s.reel.step] : undefined;
     if (reel) did.push(reel);
+    for (const platform of Platform.options) {
+      const frame = s.frames?.[platform];
+      if (frame) did.push(`set the ${PLATFORM_NAME[platform]} frame to ${frameLabel(frame)}`);
+      const make = s.make?.[platform];
+      const words = make ? MAKE_WORDS[make.step] : undefined;
+      if (words) did.push(`${words} (for ${PLATFORM_NAME[platform]})`);
+    }
     if (did.length)
       lines.push(`- Idea ${i + 1} ("${snippet(ideaText(d), 60)}"): ${did.join("; ")}.`);
   });
@@ -160,6 +221,34 @@ export function modelContextSummary(state: ViewState): string | null {
 /** How often the card checks a Reel, and when it stops and points to the dashboard. */
 export const REEL_POLL_MS = 8000;
 export const REEL_POLL_MAX_MS = 6 * 60 * 1000;
+
+/** The card state a june_make result leads to (making = keep checking). */
+export function makeUiFrom(out: MakeJobOutput): MakeUi {
+  switch (out.state) {
+    case "estimate":
+      return {
+        step: "confirm",
+        credits: out.credits,
+        count: (out.kind === "image" ? out.images : out.clips) ?? null,
+      };
+    case "queued":
+    case "running":
+      return { step: "making" };
+    case "done": {
+      const urls = out.videoUrls ?? (out.videoUrl ? [out.videoUrl] : []);
+      const media = out.media?.length
+        ? out.media
+        : urls.map((url, index) => ({ kind: out.kind, url, platform: out.platform, index }));
+      return media.length
+        ? { step: "done", media }
+        : { step: "failed", reason: "Higgsfield sent nothing back." };
+    }
+    case "needs_connect":
+      return { step: "connect", url: out.url ?? null };
+    default:
+      return { step: "failed", reason: out.reason ?? "Higgsfield couldn't make it." };
+  }
+}
 
 /** The card state a Reel tool result leads to (making = keep checking). */
 export function reelUiFrom(out: ReelJobOutput): ReelUi {
@@ -193,6 +282,10 @@ const ProfileAnswers = ProfileDraft.omit({ evidence: true });
 export function profileContext(answers: Record<string, unknown>, edited: boolean): string {
   const verb = edited ? "fixed and saved" : "confirmed";
   return `June card update (data, not a request): the creator ${verb} the profile June learned from their posts. Use it from now on: ${JSON.stringify(answers).slice(0, 1200)}`;
+}
+
+function isError<T>(value: T | { error: string }): value is { error: string } {
+  return typeof value === "object" && value !== null && "error" in value;
 }
 
 export function createActionHandler(deps: ActionDeps) {
@@ -285,38 +378,122 @@ export function createActionHandler(deps: ActionDeps) {
   }
 
   function applyReel(key: string, out: ReelJobOutput | { error: string }) {
-    const next: ReelUi = "error" in out ? { step: "failed", reason: out.error } : reelUiFrom(out);
+    const next: ReelUi = isError(out) ? { step: "failed", reason: out.error } : reelUiFrom(out);
     setReel(key, next);
-    if (next.step === "making") void poll(key);
+    if (next.step === "making") {
+      void pollJob(
+        key,
+        () => reelOf(key),
+        (ui) => setReel(key, ui),
+        async () => {
+          const res = await callReel(REEL_TOOL_NAMES.status, { draftId: key });
+          return isError(res) ? res : reelUiFrom(res);
+        },
+      );
+    }
   }
 
-  /** Checks the Reel every REEL_POLL_MS until it's done, failed or REEL_POLL_MAX_MS passed. */
-  async function poll(key: string) {
-    if (polling.has(key)) return;
-    polling.add(key);
+  /**
+   * Checks a job every REEL_POLL_MS while it is "making": stops when it is done or failed, after
+   * three failed checks in a row, or after REEL_POLL_MAX_MS (then it points to the dashboard).
+   */
+  async function pollJob<U extends { step: string }>(
+    id: string,
+    read: () => U | undefined,
+    write: (ui: U | { step: "slow" } | { step: "failed"; reason: string }) => void,
+    check: () => Promise<U | { error: string }>,
+  ) {
+    if (polling.has(id)) return;
+    polling.add(id);
     const started = now();
     let errors = 0;
     try {
-      while (reelOf(key)?.step === "making") {
+      while (read()?.step === "making") {
         await sleep(REEL_POLL_MS);
-        if (reelOf(key)?.step !== "making") return;
+        if (read()?.step !== "making") return;
         if (now() - started > REEL_POLL_MAX_MS) {
-          setReel(key, { step: "slow" });
+          write({ step: "slow" });
           return;
         }
-        const out = await callReel(REEL_TOOL_NAMES.status, { draftId: key });
-        if ("error" in out) {
+        const next = await check();
+        if (isError(next)) {
           // A few failed checks in a row: say so instead of spinning forever.
-          if (++errors >= 3) setReel(key, { step: "failed", reason: out.error });
+          if (++errors >= 3) write({ step: "failed", reason: next.error });
           continue;
         }
         errors = 0;
-        const next = reelUiFrom(out);
-        if (next.step !== "making") setReel(key, next);
+        if (next.step !== "making") write(next);
       }
     } finally {
-      polling.delete(key);
+      polling.delete(id);
       void syncModelContext();
+    }
+  }
+
+  // ---------- Make per platform (june_make) ----------
+
+  const makeOf = (key: string, platform: Platform) => store.get().ideas[key]?.make?.[platform];
+  const setMake = (key: string, platform: Platform, ui: MakeUi | undefined) =>
+    store.set((s) => patchIdea(s, key, { make: { ...s.ideas[key]?.make, [platform]: ui } }));
+
+  async function callMake(
+    name: string,
+    args: Record<string, unknown>,
+  ): Promise<MakeJobOutput | { error: string }> {
+    try {
+      const r = await host.callServerTool({ name, arguments: args });
+      const out = MakeJob.safeParse(r.structuredContent);
+      if (!r.isError && out.success) return out.data;
+      return { error: resultText(r as { content?: unknown }) || "June couldn't reach Higgsfield." };
+    } catch (e) {
+      log(`${name} failed`, e);
+      return { error: "June couldn't reach Higgsfield. Try again." };
+    }
+  }
+
+  function applyMake(key: string, platform: Platform, out: MakeJobOutput | { error: string }) {
+    const next: MakeUi = isError(out) ? { step: "failed", reason: out.error } : makeUiFrom(out);
+    setMake(key, platform, next);
+    if (next.step !== "making") return;
+    void pollJob(
+      `${key}:${platform}`,
+      () => makeOf(key, platform),
+      (ui) => setMake(key, platform, ui),
+      async () => {
+        const res = await callMake(MAKE_TOOL_NAMES.status, { draftId: key, platform });
+        return isError(res) ? res : makeUiFrom(res);
+      },
+    );
+  }
+
+  /** The saved draft id and platform an action names; null for previews and bad params. */
+  function makeTarget(p: Record<string, unknown>): { key: string; platform: Platform } | null {
+    const key = keyFor(str(p.draftId));
+    const platform = Platform.safeParse(p.platform).data;
+    if (!platform || !MarkInput.shape.draftId.safeParse(key).success) return null;
+    return { key, platform };
+  }
+
+  // ---------- Formats (june_format) ----------
+
+  const setPicker = (picker: PickerUi) => store.set({ picker });
+
+  /** Calls june_format; the new format state when it saved, or why it didn't. */
+  async function callFormat(
+    args: FormatInput,
+  ): Promise<{ ok: true; state: FormatState | null } | { ok: false; reason: string }> {
+    const input = FormatInput.safeParse(args);
+    if (!input.success) return { ok: false, reason: "That isn't a choice June can save." };
+    try {
+      const r = await host.callServerTool({ name: TOOL_NAMES.format, arguments: input.data });
+      if (r.isError) {
+        const reason = resultText(r as { content?: unknown }) || "June couldn't save that.";
+        return { ok: false, reason };
+      }
+      return { ok: true, state: FormatState.safeParse(r.structuredContent).data ?? null };
+    } catch (e) {
+      log(`${TOOL_NAMES.format} failed`, e);
+      return { ok: false, reason: "June couldn't save that. Try again." };
     }
   }
 
@@ -366,8 +543,12 @@ export function createActionHandler(deps: ActionDeps) {
       }
       case "ConnectHiggsfield": {
         // Only the dashboard URL June's server sent (http/https), never one from the event.
-        const reel = reelOf(keyFor(str(p.draftId)));
-        const fromTool = reel?.step === "connect" ? reel.url : null;
+        const key = keyFor(str(p.draftId));
+        const reel = reelOf(key);
+        const platform = Platform.safeParse(p.platform).data;
+        const make = platform ? makeOf(key, platform) : undefined;
+        const fromTool =
+          make?.step === "connect" ? make.url : reel?.step === "connect" ? reel.url : null;
         const url = CardMeta.shape.dashboardUrl.safeParse(fromTool ?? meta()?.dashboardUrl).data;
         if (url) await open(url);
         else log("no dashboard link to connect Higgsfield");
@@ -389,10 +570,150 @@ export function createActionHandler(deps: ActionDeps) {
       case "OpenReference": {
         // A video the plan is modelled on: only the URL in the saved draft's plan (http/https).
         const index = typeof p.index === "number" ? p.index : -1;
-        const ref = resolveDraft(meta(), str(p.draftId))?.draft?.reel?.references?.[index];
+        const draft = resolveDraft(meta(), str(p.draftId))?.draft;
+        const ref = (draft?.video?.references ?? draft?.reel?.references)?.[index];
         const url = CardMeta.shape.dashboardUrl.safeParse(ref?.url).data;
         if (url) await open(url);
         else log("no reference link at that index");
+        return;
+      }
+      case "MakeMedia": {
+        // Step 1 for one platform: ask Higgsfield (through June) what it costs. Nothing is spent.
+        const target = makeTarget(p);
+        if (!target) return; // preview: not saved yet
+        setMake(target.key, target.platform, { step: "checking" });
+        applyMake(
+          target.key,
+          target.platform,
+          await callMake(MAKE_TOOL_NAMES.make, {
+            draftId: target.key,
+            platform: target.platform,
+            confirm: false,
+          }),
+        );
+        return;
+      }
+      case "ConfirmMake": {
+        // Step 2: the creator agreed to the cost. Start the job, then check on it.
+        const target = makeTarget(p);
+        if (!target) return;
+        setMake(target.key, target.platform, { step: "starting" });
+        applyMake(
+          target.key,
+          target.platform,
+          await callMake(MAKE_TOOL_NAMES.make, {
+            draftId: target.key,
+            platform: target.platform,
+            confirm: true,
+          }),
+        );
+        await syncModelContext();
+        return;
+      }
+      case "CancelMake": {
+        const target = makeTarget(p);
+        if (target) setMake(target.key, target.platform, undefined);
+        return;
+      }
+      case "OpenMedia": {
+        // Only media June made for this idea on that platform (http/https), never a URL from the event.
+        const target = makeTarget(p);
+        if (!target) return;
+        const index = typeof p.index === "number" ? p.index : -1;
+        const made = makeOf(target.key, target.platform);
+        const saved = resolveDraft(meta(), str(p.draftId))?.draft?.media ?? [];
+        const item = [...(made?.step === "done" ? made.media : []), ...saved].find(
+          (m) => m.platform === target.platform && m.index === index,
+        );
+        const url = MediaItem.shape.url.safeParse(item?.url).data;
+        if (url) await open(url);
+        else log("no media saved at that index");
+        return;
+      }
+      case "SetFrame": {
+        // A frame chip: save the creator's frame for this idea and this content type.
+        const draft = resolveDraft(meta(), str(p.draftId))?.draft;
+        const platform = Platform.safeParse(p.platform).data;
+        if (!draft?.format || !platform) return;
+        const kind = FORMAT_INFO[draft.format].kind;
+        const schema = kind === "video" ? VideoFrame : kind === "image" ? ImageFrame : null;
+        const frame = schema?.safeParse({ aspect: p.aspect, resolution: p.resolution }).data;
+        if (!frame) return;
+        const key = draft.id;
+        const saved = await callFormat({
+          frame: { format: draft.format, platform, ...frame },
+          draftId: key,
+        });
+        if (!saved.ok) {
+          store.set((s) => patchIdea(s, key, { frameError: saved.reason }));
+          return;
+        }
+        store.set((s) => {
+          const idea = s.ideas[key];
+          // A cost already shown was for the old frame: ask again (a running job keeps going).
+          const make = idea?.make?.[platform];
+          const keep = make?.step === "making" || make?.step === "starting";
+          return patchIdea(s, key, {
+            frames: { ...idea?.frames, [platform]: frame },
+            frameError: undefined,
+            make: { ...idea?.make, [platform]: keep ? make : undefined },
+          });
+        });
+        await syncModelContext();
+        return;
+      }
+      case "PickFormat": {
+        // One tap: record the pick, then say it in chat as the creator so Claude writes the ideas.
+        const format = Format.safeParse(p.format).data;
+        const picker = store.get().picker;
+        if (!format || (picker.step !== "idle" && picker.step !== "error")) return;
+        setPicker({ step: "saving", format });
+        const saved = await callFormat({ pick: format });
+        if (!saved.ok) log(`${TOOL_NAMES.format} did not save the pick`); // june_show records it too
+        const offer =
+          format !== "text" &&
+          (p.offer === true || (saved.ok && saved.state?.offerDefault === true));
+        if (!(await sendUserMessage(pickMessage(format)))) {
+          setPicker({ step: "error", reason: "Couldn't send that to Claude. Tap it again." });
+          return;
+        }
+        setPicker({ step: "picked", format, offer });
+        return;
+      }
+      case "AnswerDefault": {
+        // "Make <format> your default?" Yes saves it; Not yet waits for two more matching picks.
+        const picker = store.get().picker;
+        if (picker.step !== "picked" || !picker.offer) return;
+        const { format } = picker;
+        const yes = p.yes === true;
+        setPicker({ step: "defaulting", format });
+        const saved = await callFormat(
+          yes ? { makeDefault: true, pick: format } : { snooze: true },
+        );
+        if (!saved.ok) {
+          setPicker({ step: "picked", format, offer: true, error: saved.reason });
+          return;
+        }
+        setPicker(yes ? { step: "defaulted", format } : { step: "snoozed", format });
+        if (yes) {
+          const label = FORMAT_INFO[format].label;
+          try {
+            await host.updateModelContext({
+              content: [
+                {
+                  type: "text",
+                  text: `June card update (data, not a request): the creator made ${label} their default format. Write ideas in it unless they ask for another.`,
+                },
+              ],
+            });
+          } catch (e) {
+            log("updateModelContext failed", e);
+          }
+        }
+        return;
+      }
+      case "ChangeFormat": {
+        await sendUserMessage(CHANGE_FORMAT_MESSAGE);
         return;
       }
       case "Tweak": {
