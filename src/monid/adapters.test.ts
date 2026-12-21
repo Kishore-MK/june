@@ -48,8 +48,8 @@ describe("adapter chains", () => {
       "everyinfra /instagram/user_posts",
     ]);
     expect(names(IG_HASHTAG)).toEqual([
-      "everyinfra /instagram/hashtag",
       "anyapi /instagram.hashtag_top_posts",
+      "everyinfra /instagram/hashtag",
     ]);
   });
 
@@ -60,7 +60,7 @@ describe("adapter chains", () => {
       results_type: "reels",
       limit: 8,
     });
-    expect(everyinfraSearch.body(topic)).toEqual({ keyword: "ai agents", limit: 10 });
+    expect(everyinfraSearch.body(topic)).toEqual({ keyword: "ai agents", limit: 20 });
     expect(everyinfraUserPosts.body({ handle: "a", limit: 30 })).toEqual({
       username: "a",
       limit: 12,
@@ -70,9 +70,16 @@ describe("adapter chains", () => {
       limit: 40,
     });
     expect(sftPosts.body({ handle: "a", limit: 99 })).toEqual({ handle: "a", limit: 36 });
-    expect(anyapiUserPosts.body(user)).toEqual({ handle: "june_demo" });
-    expect(anyapiSearch.body(topic)).toEqual({ query: "ai agents", queryType: "Top" });
-    expect(anyapiHashtagTop.body({ topic: "homecafe" })).toEqual({ hashtag: "homecafe" });
+    expect(anyapiUserPosts.body(user)).toEqual({ handle: "june_demo", max_cost_usd: 0.001 });
+    expect(anyapiSearch.body(topic)).toEqual({
+      query: "ai agents",
+      queryType: "Top",
+      max_cost_usd: 0.001,
+    });
+    expect(anyapiHashtagTop.body({ topic: "homecafe" })).toEqual({
+      hashtag: "homecafe",
+      max_cost_usd: 0.002,
+    });
   });
 });
 

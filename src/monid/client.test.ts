@@ -11,10 +11,10 @@ import { Post, Trend } from "@/core/contracts";
 import type { Db } from "@/db/client";
 import * as schema from "@/db/schema";
 import { createMonidClient, idempotencyKey } from "./client";
+import anyapiHashtagFx from "./fixtures/anyapi_instagram.hashtag_top_posts.json";
 import anyapiSearchFx from "./fixtures/anyapi_twitter.search.json";
 import anyapiUserPostsFx from "./fixtures/anyapi_twitter.user_posts.json";
 import crawl4aiFx from "./fixtures/crawl4ai_x_user-tweets.json";
-import everyinfraHashtagFx from "./fixtures/everyinfra_instagram_hashtag.json";
 import sftFx from "./fixtures/sft_free_instagram_posts.json";
 import { cacheKey, canonicalJson, recordCall, spentTodayUsd } from "./store";
 import { FAKE_KEY, fakeClock, json, type Recorded, scriptedFetch } from "./testing";
@@ -121,7 +121,7 @@ describe.skipIf(!url)("monidFor with Postgres", () => {
     expect(runBody(calls[0] as Recorded)).toEqual({
       provider: "anyapi",
       endpoint: "/twitter.user_posts",
-      input: { body: { handle: h } },
+      input: { body: { handle: h, max_cost_usd: 0.001 } },
       maxCost: 0.001,
     });
 
@@ -375,20 +375,20 @@ describe.skipIf(!url)("monidFor with Postgres", () => {
 
   it("labels Instagram trends with the hashtag and caps the per-hashtag results", async () => {
     const clock = fakeClock();
-    const { fetch, calls } = scriptedFetch([json(200, completed(everyinfraHashtagFx, 0.001112))]);
+    const { fetch, calls } = scriptedFetch([json(200, completed(anyapiHashtagFx, 0.00188))]);
     const client = createMonidClient(
       { creatorId, apiKey: FAKE_KEY },
       { db, fetch, now: clock.now, sleep: clock.sleep },
     );
     const res = await client.trends("instagram", ["#HomeCafe"]);
     expect(runBody(calls[0] as Recorded)).toMatchObject({
-      provider: "everyinfra",
-      endpoint: "/instagram/hashtag",
-      input: { body: { hashtag: "homecafe", results_type: "reels", limit: 8 } },
-      maxCost: 0.0045,
+      provider: "anyapi",
+      endpoint: "/instagram.hashtag_top_posts",
+      input: { body: { hashtag: "homecafe", max_cost_usd: 0.002 } },
+      maxCost: 0.002,
     });
     expect(res.trends.map((t) => t.topic)).toEqual(["#homecafe", "#homecafe"]);
-    expect(res.trends[0]?.example.id).toBe("DemoTag201");
+    expect(res.trends[0]?.example.id).toBe("DemoTop301");
   });
 
   it("returns a warning when every trend endpoint fails", async () => {

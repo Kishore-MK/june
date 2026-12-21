@@ -1,0 +1,44 @@
+{
+  "_source": "Real Monid run of everyinfra /twitter/search on 2026-12-21 (status COMPLETED, cost $0.000792). Trimmed to 3 rows; names, text, ids and media URLs replaced with synthetic values; field names, types and numbers kept.",
+  "results": [
+    {
+      "id": "8990985884054722732",
+      "url": "https://x.com/creator_1/status/8990985884054722732",
+      "view_count": 11910,
+      "author_username": "creator_1",
+      "author_follower_count": 5545656,
+      "language": "en",
+      "is_reply": false,
+      "is_quote": false,
+      "platform": "twitter"
+    },
+    {
+      "id": "9786262947205773780",
+      "url": "https://x.com/creator_2/status/9786262947205773780",
+      "view_count": 35613,
+      "author_username": "creator_2",
+      "author_follower_count": 7152142,
+      "language": "en",
+      "is_reply": false,
+      "is_quote": false,
+      "platform": "twitter"
+    },
+    {
+      "id": "0635600358141201861",
+      "url": "https://x.com/creator_3/status/0635600358141201861",
+      "view_count": 5175,
+      "author_username": "creator_3",
+      "author_follower_count": 130786,
+      "language": "en",
+      "is_reply": false,
+      "is_quote": false,
+      "platform": "twitter"
+    }
+  ],
+  "count": 20,
+  "pagination": {
+    "page": 1,
+    "has_more": true,
+    "stop_reason": null
+  }
+}

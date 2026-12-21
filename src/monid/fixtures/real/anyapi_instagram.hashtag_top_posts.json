@@ -1,0 +1,63 @@
+{
+  "_source": "Real Monid run of anyapi /instagram.hashtag_top_posts on 2026-12-21 (status COMPLETED, cost $0.00187). Trimmed to 3 rows; names, text, ids and media URLs replaced with synthetic values; field names, types and numbers kept.",
+  "data": {
+    "nextCursor": "cur_a-XE4SN9OX0hmyFQHMdCFg",
+    "posts": [
+      {
+        "caption": "Sample post text (5385) #sample",
+        "comments": 176,
+        "createdUtc": 1794678096,
+        "durationSeconds": 119.766,
+        "facebookLikes": null,
+        "facebookViews": null,
+        "id": "2651243480215014550",
+        "likes": 82060,
+        "paidPartnership": false,
+        "productType": "clips",
+        "reshares": 11990,
+        "shortcode": "Sx741015940",
+        "url": "https://www.instagram.com/p/Sx741015940/",
+        "username": "creator_1",
+        "verified": true,
+        "views": 709276
+      },
+      {
+        "caption": "Sample post text (5387) #sample",
+        "comments": 64,
+        "createdUtc": 1788364742,
+        "durationSeconds": 5.014,
+        "facebookLikes": null,
+        "facebookViews": null,
+        "id": "2203564344033929520",
+        "likes": 794,
+        "paidPartnership": false,
+        "productType": "clips",
+        "reshares": 234,
+        "shortcode": "Sx321104717",
+        "url": "https://www.instagram.com/p/Sx321104717/",
+        "username": "creator_2",
+        "verified": false,
+        "views": 16131
+      },
+      {
+        "caption": "Sample post text (1414) #sample",
+        "comments": 506,
+        "createdUtc": 1790028541,
+        "durationSeconds": 67.313,
+        "facebookLikes": 12726,
+        "facebookViews": 405188,
+        "id": "6533492410014929842",
+        "likes": 135900,
+        "paidPartnership": true,
+        "productType": "clips",
+        "reshares": 41711,
+        "shortcode": "Sx311539825",
+        "url": "https://www.instagram.com/p/Sx311539825/",
+        "username": "creator_3",
+        "verified": false,
+        "views": 3073430
+      }
+    ]
+  },
+  "found": true
+}
