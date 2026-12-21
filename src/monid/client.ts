@@ -18,6 +18,7 @@ import {
   X_USER_POSTS,
   xTrendQuery,
 } from "./adapters";
+import { looksLikeGiveaway } from "./normalize";
 import { canFallBack, type RunErrorKind, runEndpoint } from "./run";
 import {
   cacheGetMany,
@@ -273,11 +274,14 @@ export function createMonidClient(ctx: MonidCtx, deps: MonidDeps = {}): MonidCli
         }),
       );
 
+      const own = opts?.excludeAuthor?.replace(/^@/, "").toLowerCase() || null;
       const perTopic: Trend[][] = results.map(({ topic, res }) => {
         if (res.status !== "ok") return [];
         const label = platform === "instagram" ? `#${topic}` : topic;
         return res.posts
           .filter((p) => p.kind !== "repost")
+          .filter((p) => !own || p.author.toLowerCase() !== own)
+          .filter((p) => !looksLikeGiveaway(p.text))
           .map((p) => ({ platform, topic: label, heat: heatOf(p, start), example: p }))
           .sort((a, b) => b.heat - a.heat);
       });

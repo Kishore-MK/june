@@ -19,7 +19,8 @@ export interface MonidClient {
   trends(
     platform: Platform,
     topics: string[],
-    opts?: { limit?: number },
+    /** `excludeAuthor`: the creator's own handle on that platform; their posts are not trends. */
+    opts?: { limit?: number; excludeAuthor?: string | null },
   ): Promise<{ trends: Trend[]; warning?: string }>;
   /** What this creator's runs cost today (UTC), from monid_calls. */
   spentTodayUsd(): Promise<number>;

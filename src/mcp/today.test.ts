@@ -167,13 +167,15 @@ describe.skipIf(!hasDb)("june_today", () => {
     expect(out.spentTodayUsd).toBe(0.0123);
     expect(out.next).toMatch(/^Write 3 drafts/);
     // plans/06: at most 2 searches per platform.
+    // The creator's own posts are never trends.
     expect(monid.client.trends).toHaveBeenCalledWith("x", ["indie hackers", "dev tools"], {
       limit: 8,
+      excludeAuthor: "demo_x",
     });
     expect(monid.client.trends).toHaveBeenCalledWith(
       "instagram",
       ["buildinpublic", "indiehacker"],
-      { limit: 8 },
+      { limit: 8, excludeAuthor: "demo_ig" },
     );
   });
 
@@ -191,6 +193,17 @@ describe.skipIf(!hasDb)("june_today", () => {
       "instagram: 401 from provider for key [redacted]",
     ]);
     expect(JSON.stringify(out)).not.toContain(FAKE_KEY);
+  });
+
+  it("does not repeat the platform when the Monid warning already names it", async () => {
+    const creator = await makeCreator(db);
+    const monid = fakeMonid({
+      x: questionWinsFixture(),
+      instagram: questionWinsFixture(),
+      warnings: { x: "x: that account wasn't found or is private" },
+    });
+    const out = success(await juneToday(makeCtx(db, creator, { monidFor: monid.monidFor }), {}));
+    expect(out.warnings).toEqual(["x: that account wasn't found or is private"]);
   });
 
   it("still answers when the Monid client cannot be created", async () => {

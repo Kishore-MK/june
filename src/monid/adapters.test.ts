@@ -242,7 +242,7 @@ describe("topic cleaning", () => {
     const b = xTrendQuery("ai agents", Date.parse("2026-12-20T23:00:00Z"));
     expect(a).toBe(b);
     expect(a).toBe(
-      `ai agents min_faves:20 -filter:replies -filter:retweets since_time:${Date.parse("2026-12-13T00:00:00Z") / 1000}`,
+      `ai agents min_faves:20 -filter:replies -filter:retweets -giveaway since_time:${Date.parse("2026-12-13T00:00:00Z") / 1000}`,
     );
   });
 });

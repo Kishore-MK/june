@@ -361,7 +361,7 @@ describe.skipIf(!url)("monidFor with Postgres", () => {
 
     expect(calls).toHaveLength(2);
     expect(runBody(calls[0] as Recorded).input.body.query).toMatch(
-      /^ai agents min_faves:20 -filter:replies -filter:retweets since_time:\d+$/,
+      /^ai agents min_faves:20 -filter:replies -filter:retweets -giveaway since_time:\d+$/,
     );
     expect(res.warning).toBeUndefined();
     expect(res.trends.map((t) => [t.topic, t.example.id])).toEqual([
@@ -389,6 +389,44 @@ describe.skipIf(!url)("monidFor with Postgres", () => {
     });
     expect(res.trends.map((t) => t.topic)).toEqual(["#homecafe", "#homecafe"]);
     expect(res.trends[0]?.example.id).toBe("DemoTop301");
+  });
+
+  it("drops the creator's own posts and giveaways from trends", async () => {
+    const clock = fakeClock();
+    const nowS = clock.now() / 1000;
+    const item = (id: string, text: string, authorUsername: string) => ({
+      id,
+      text,
+      createdUtc: nowS - 3600,
+      likeCount: 1000,
+      authorUsername,
+    });
+    const { fetch } = scriptedFetch([
+      json(
+        200,
+        completed(
+          {
+            found: true,
+            data: {
+              nextCursor: null,
+              items: [
+                item("1900000000000000201", "My new video is up", "Creator_Me"),
+                item("1900000000000000202", "CHRISTMAS GIVEAWAY! RT & follow to win", "spam"),
+                item("1900000000000000203", "#CONCOURS Gagnez un smartphone", "spam_fr"),
+                item("1900000000000000204", "Phones got boring this year", "someone"),
+              ],
+            },
+          },
+          0.0007,
+        ),
+      ),
+    ]);
+    const client = createMonidClient(
+      { creatorId, apiKey: FAKE_KEY },
+      { db, fetch, now: clock.now, sleep: clock.sleep },
+    );
+    const res = await client.trends("x", ["phones"], { excludeAuthor: "@creator_me" });
+    expect(res.trends.map((t) => t.example.id)).toEqual(["1900000000000000204"]);
   });
 
   it("returns a warning when every trend endpoint fails", async () => {
